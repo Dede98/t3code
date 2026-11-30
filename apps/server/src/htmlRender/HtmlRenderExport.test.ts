@@ -22,12 +22,15 @@ import {
 } from "@t3tools/shared/themePalettes";
 import * as Effect from "effect/Effect";
 import * as DateTime from "effect/DateTime";
+import * as Deferred from "effect/Deferred";
 import * as FileSystem from "effect/FileSystem";
 import * as Layer from "effect/Layer";
+import * as Stream from "effect/Stream";
 
 import { resolveAttachmentPathById } from "../attachmentStore.ts";
 import * as ServerConfig from "../config.ts";
 import * as ThreadManagement from "../orchestration-v2/ThreadManagementService.ts";
+import * as ThreadViewers from "../orchestration-v2/ThreadViewers.ts";
 import * as PreviewBrowser from "../preview/PreviewBrowser.ts";
 import * as McpProviderSessions from "@t3tools/provider-core/server/McpProviderSessions";
 import * as HeadlessChrome from "./headlessChrome.ts";
@@ -79,6 +82,7 @@ const layerTest = (
 ) =>
   HtmlRender.layer.pipe(
     Layer.provide(McpProviderSessions.layer),
+    Layer.provideMerge(ThreadViewers.layer),
     Layer.provide(
       Layer.succeed(
         PreviewBrowser.PreviewBrowser,
@@ -265,6 +269,43 @@ describe("HTML export", () => {
         .preview({ threadId, html: "<p>Chart</p>" })
         .pipe(Effect.ensuring(Effect.sync(() => capture.mockRestore())));
     }).pipe(
+      Effect.provide(layerTest({ captured: false, earlier: true, executable: "unused-browser" })),
+    ),
+  );
+
+  it.effect("previews with the viewer's live palette before an earlier run's theme", () =>
+    Effect.gen(function* () {
+      const service = yield* HtmlRender.HtmlRender;
+      const viewers = yield* ThreadViewers.ThreadViewers;
+      const watching = yield* Deferred.make<void>();
+      yield* viewers
+        .watchPreviewTheme(threadId, { appearance: "light", colors: { "--background": "#f5e8fe" } })
+        .pipe(
+          Stream.runForEach(() => Deferred.succeed(watching, undefined)),
+          Effect.forkScoped,
+        );
+      yield* Deferred.await(watching);
+      let captures = 0;
+      const capture = vi
+        .spyOn(HeadlessChrome, "captureHtmlScreenshot")
+        .mockImplementation((input) => {
+          captures += 1;
+          expect(input.appearance).toBe("light");
+          expect(input.urlFragment).not.toBe(htmlRenderThemeFragment(earlierTheme));
+          expect(decodeURIComponent(input.urlFragment ?? "")).toContain("#f5e8fe");
+          return Effect.succeed({
+            png: "",
+            contentHeight: 80,
+            capturedHeight: 80,
+            consoleMessages: [],
+          });
+        });
+      yield* service
+        .preview({ threadId, html: "<p>Chart</p>" })
+        .pipe(Effect.ensuring(Effect.sync(() => capture.mockRestore())));
+      expect(captures).toBe(1);
+    }).pipe(
+      Effect.scoped,
       Effect.provide(layerTest({ captured: false, earlier: true, executable: "unused-browser" })),
     ),
   );

@@ -6,6 +6,7 @@ import { useParams } from "@tanstack/react-router";
 import { Atom } from "effect/reactivity";
 
 import { environmentCatalog } from "../../connection/catalog";
+import { useThreadHtmlPreviewTheme } from "../../hooks/useHtmlRenderTheme";
 import { getDocumentActivity, subscribeDocumentActivity } from "../../lib/documentActivity";
 import { useUiStateStore } from "../../uiStateStore";
 import { environmentThreadShells, threadEnvironment } from "../../state/threads";
@@ -43,5 +44,6 @@ export function ThreadVisitWatermark(props: { readonly threadRef: ScopedThreadRe
   // viewingAtom covers hidden and unfocused windows.
   const routed = isViewingThread({ viewedThreadRef: props.threadRef, activeRouteThreadRef });
   useAtomMount(threadVisitTracker(routed ? props.threadRef : null));
+  useThreadHtmlPreviewTheme(props.threadRef);
   return null;
 }

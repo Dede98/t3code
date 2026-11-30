@@ -24,7 +24,9 @@ import * as McpInvocationContext from "../mcp/McpInvocationContext.ts";
 import * as Orchestrator from "../orchestration-v2/Orchestrator.ts";
 import * as ThreadCommandExecutor from "../orchestration-v2/ThreadCommandExecutor.ts";
 import * as ThreadManagement from "../orchestration-v2/ThreadManagementService.ts";
+import * as ProjectService from "../project/ProjectService.ts";
 import * as ProviderRegistry from "../provider/ProviderRegistry.ts";
+import * as SecretRequests from "../secrets/SecretRequests.ts";
 import * as Settings from "../serverSettings.ts";
 import * as EnvironmentCapacity from "./EnvironmentCapacity.ts";
 import * as HostResources from "./HostResources.ts";
@@ -120,7 +122,7 @@ function dependencies(
       getEnvironmentId: Effect.succeed(environmentId),
       getDescriptor: Effect.succeed(descriptor),
     }),
-    Layer.succeed(HostResources.HostResources, {
+    Layer.mock(HostResources.HostResources)({
       read: Effect.succeed({
         sampledAt: options.sampledAt ?? now,
         cpuUtilization: options.cpuUtilization === undefined ? 0.25 : options.cpuUtilization,
@@ -445,6 +447,8 @@ function mcpLayer(options: { failWorkload?: boolean; deleted?: boolean } = {}) {
         }),
         Layer.mock(Settings.ServerSettingsService)({}),
         Layer.mock(ThreadCommandExecutor.ThreadCommandExecutor)({}),
+        Layer.mock(ProjectService.ProjectService)({}),
+        Layer.mock(SecretRequests.SecretRequests)({}),
       ),
     ),
   );

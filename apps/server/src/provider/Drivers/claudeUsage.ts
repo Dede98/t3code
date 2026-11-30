@@ -140,7 +140,8 @@ export const claudeUsageReader: ProviderUsageReader<ClaudeSettings, Path.Path> =
     if (config === undefined) return [];
     const path = yield* Path.Path;
     const homeDirectory = yield* HostProcess.HomeDirectory;
-    const configured = config.homePath.trim();
+    // The fork's `configDirPath` is the folder that account runs in, so a grant names and reads it.
+    const configured = config.configDirPath.trim() || config.homePath.trim();
     const home = configured
       ? expandHomePath(configured, homeDirectory)
       : environment.CLAUDE_CONFIG_DIR?.trim() || path.join(homeDirectory, ".claude");

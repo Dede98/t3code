@@ -54,7 +54,7 @@ export function ProviderUsageMeter(props: {
     setRefreshError(null);
     const failed = await refreshProviders({
       environmentId: props.environmentId,
-      input: { instanceId: props.provider.instanceId },
+      input: { instanceId: props.provider.instanceId, limitsOnly: true },
     }).then(
       (result) => result._tag === "Failure",
       () => true,

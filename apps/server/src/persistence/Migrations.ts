@@ -130,6 +130,7 @@ import Migration0116 from "./Migrations/116_ForkHistoryMembership.ts";
 import Migration0117 from "./Migrations/117_WorkflowMailSender.ts";
 import Migration0118 from "./Migrations/118_WorkflowPools.ts";
 import Migration0119 from "./Migrations/119_WorkflowRunSubject.ts";
+import Migration0120 from "./Migrations/120_PeerLinkReachabilityErrors.ts";
 
 // Upstream migrations after 080, at upstream ids. A sync adds new ones here only: every
 // lineage below appends them one id later, because ClaudeSessionStore took a slot before them.
@@ -173,6 +174,7 @@ const laterUpstreamMigrationEntries = [
   [117, "WorkflowMailSender", Migration0117],
   [118, "WorkflowPools", Migration0118],
   [119, "WorkflowRunSubject", Migration0119],
+  [120, "PeerLinkReachabilityErrors", Migration0120],
 ] as const;
 
 const shiftedLaterMigrationEntries = laterUpstreamMigrationEntries.map(

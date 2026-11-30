@@ -209,6 +209,28 @@ it.each([false, true])(
   },
 );
 
+it("keeps an instance's sessions when only its label or usage access changes", () => {
+  const derive = (entry: object) =>
+    deriveProviderInstanceConfigMap(
+      decodeServerSettings({
+        providerInstances: { codex_work: { driver: "codex", config: {}, ...entry } },
+      }),
+    );
+  const before = derive({});
+  expect([
+    ...providerInstanceIdsRequiringSettle(
+      before,
+      derive({ displayName: "Work", usageAccess: "allowed" }),
+    ),
+  ]).toEqual([]);
+  expect([
+    ...providerInstanceIdsRequiringSettle(
+      before,
+      derive({ config: { homePath: "~/.codex-work" } }),
+    ),
+  ]).toEqual(["codex_work"]);
+});
+
 const projectId = ProjectId.make("project-a");
 const instanceId = ProviderInstanceId.make("codex_work");
 

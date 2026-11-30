@@ -50,7 +50,7 @@ export const HtmlPreviewTool = Tool.make("html_preview", {
     ),
     appearance: Schema.optional(
       Schema.Literals(["dark", "light"]).annotate({
-        description: "Used only when no client theme was captured. Default dark.",
+        description: "Used only when no client theme was captured. Default viewer mode.",
       }),
     ),
   }),

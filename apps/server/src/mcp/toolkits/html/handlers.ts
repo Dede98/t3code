@@ -56,8 +56,8 @@ const handlers = {
   // Local-file access limits this host browser to T3-launched agents.
   html_preview: McpToolAccess.readsAsCaller((input) =>
     Effect.gen(function* () {
-      const htmlRender = yield* HtmlRender.HtmlRender;
       const scope = yield* McpInvocationContext.McpInvocationContext;
+      const htmlRender = yield* HtmlRender.HtmlRender;
       const source = yield* pageSource(input);
       const { png, ...preview } = yield* htmlRender
         .preview({

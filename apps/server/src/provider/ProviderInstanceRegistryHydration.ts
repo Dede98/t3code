@@ -13,7 +13,6 @@ import {
   type ProviderInstanceConfigMap,
   ServerSettings,
 } from "@t3tools/contracts";
-import * as Equal from "effect/Equal";
 import * as Option from "effect/Option";
 import type * as SecureRandom from "effect/crypto/SecureRandom";
 import * as Effect from "effect/Effect";
@@ -211,7 +210,11 @@ export function providerInstanceIdsRequiringSettle(
   for (const [rawInstanceId, currentEntry] of Object.entries(current)) {
     const instanceId = ProviderInstanceId.make(rawInstanceId);
     const nextEntry = next[instanceId];
-    if (nextEntry === undefined || !Equal.equals(currentEntry, nextEntry)) {
+    // As in the registry: a label or usage access change keeps the instance and its sessions.
+    if (
+      nextEntry === undefined ||
+      !ProviderInstanceRegistry.runtimeEqual(currentEntry, nextEntry)
+    ) {
       instanceIds.add(instanceId);
     }
   }
