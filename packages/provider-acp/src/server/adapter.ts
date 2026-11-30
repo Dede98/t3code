@@ -1665,7 +1665,7 @@ function resolvedPathInfo(
     for (const location of locations) {
       const path = unknownRecord(location)?.path;
       if (typeof path === "string" && path.trim().length > 0) {
-        return { path: path.trim(), fromQuery: false };
+        return { path, fromQuery: false };
       }
     }
   }
@@ -1673,7 +1673,7 @@ function resolvedPathInfo(
   for (const key of ["path", "filePath", "file_path", "url"]) {
     const candidate = rawInput?.[key];
     if (typeof candidate === "string" && candidate.trim().length > 0) {
-      return { path: candidate.trim(), fromQuery: false };
+      return { path: candidate, fromQuery: false };
     }
   }
   for (const key of ["query", "pattern"]) {
@@ -1686,7 +1686,7 @@ function resolvedPathInfo(
 }
 
 function pathFromToolCall(toolCall: AcpToolCallState): string | undefined {
-  return resolvedPathInfo(toolCall)?.path;
+  return resolvedPathInfo(toolCall)?.path.trim();
 }
 
 function acpBackendWebSearch(
@@ -2329,7 +2329,8 @@ function buildAcpStandardToolTurnItem(input: {
     };
   }
   switch (toolCall.kind) {
-    case "read":
+    case "read": {
+      const readPath = resolvedPathInfo(toolCall)?.path;
       return {
         ...base,
         title: path ? formatReadToolLabel(path) : (title ?? "Read file"),
@@ -2342,12 +2343,13 @@ function buildAcpStandardToolTurnItem(input: {
           ? { viewedImagePath: path }
           : {}),
         input:
-          path === undefined ||
-          ["path", "filePath", "file_path"].some((key) => rawInputRecord?.[key] === path)
+          readPath === undefined ||
+          ["path", "filePath", "file_path"].some((key) => rawInputRecord?.[key] === readPath)
             ? (rawInputRecord ?? {})
-            : { ...rawInputRecord, path },
+            : { ...rawInputRecord, path: readPath },
         ...(rawOutput === undefined ? {} : { output: rawOutput }),
       };
+    }
     case "search": {
       const backendSearch = acpBackendWebSearch(
         rawInputRecord,
