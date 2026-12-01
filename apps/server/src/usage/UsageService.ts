@@ -1,5 +1,6 @@
 import {
   defaultInstanceIdForDriver,
+  providerInstanceConfigEnabledFlag,
   ProviderInstanceId,
   resolveProviderInstanceEnabled,
   type UsageAccessRequest,
@@ -37,11 +38,13 @@ import { ProviderInstanceRegistry } from "../provider/ProviderInstanceRegistry.t
 import { BUILT_IN_USAGE_DRIVERS, type BuiltInUsageReadersEnv } from "../provider/builtInDrivers.ts";
 import type { ProviderDriver } from "@t3tools/provider-core/server/driver";
 import { mergeProviderInstanceEnvironment } from "@t3tools/provider-core/server/instanceEnvironment";
+import { expandHomePath } from "@t3tools/provider-core/server/pathExpansion";
 import type {
   ProviderUsageInstance,
   TranscriptUsageFormat,
   UsageRecord,
 } from "@t3tools/provider-core/server/usage";
+import { grokUsageFormat } from "./grokTranscriptUsage.ts";
 import {
   canonicalModelFilter,
   resolveModelAliases,
@@ -107,6 +110,7 @@ const providerRateModels = new Map(
 const transcriptFormats = new Map(
   transcriptReaders.map(({ reader }) => [reader.provider, reader.format] as const),
 );
+transcriptFormats.set("grok", grokUsageFormat);
 
 interface TranscriptSource {
   readonly sourceId: string;
@@ -458,25 +462,58 @@ export const make = Effect.gen(function* () {
           : [];
       },
     );
-    for (const { driver, reader } of transcriptReaders) {
-      const { provider, format } = reader;
-      const directories = yield* Effect.forEach(
-        yield* usageInstances(driver, settings),
-        (instance) => reader.directories(instance, { awaitRefresh }),
-      );
-      const instanceDirectories = instanceSources
-        .filter((source) => source.provider === provider)
-        .flatMap(({ transcriptDirectory, additionalTranscriptDirectories, fileName }) =>
-          // Like the readers, extra roots come first: the first copy decides a duplicate's bucket.
-          [...(additionalTranscriptDirectories ?? []), transcriptDirectory].map(
-            (dir): (typeof directories)[number][number] =>
-              fileName === undefined ? { dir } : { dir, fileName },
-          ),
+    const sources = yield* Effect.forEach(transcriptReaders, ({ driver, reader }) =>
+      Effect.gen(function* () {
+        const directories = yield* Effect.forEach(
+          yield* usageInstances(driver, settings),
+          (instance) => reader.directories(instance, { awaitRefresh }),
         );
-      for (const { dir: directory, fileName, refreshing } of [
-        ...directories.flat(),
-        ...instanceDirectories,
-      ]) {
+        const instanceDirectories = instanceSources
+          .filter((source) => source.provider === reader.provider)
+          .flatMap(({ transcriptDirectory, additionalTranscriptDirectories, fileName }) =>
+            // Like the readers, extra roots come first: the first copy decides a duplicate's bucket.
+            [...(additionalTranscriptDirectories ?? []), transcriptDirectory].map(
+              (dir): (typeof directories)[number][number] =>
+                fileName === undefined ? { dir } : { dir, fileName },
+            ),
+          );
+        return {
+          provider: reader.provider,
+          format: reader.format,
+          directories: [...directories.flat(), ...instanceDirectories],
+        };
+      }),
+    );
+    // The retired ACP driver still has transcripts on disk. Honor existing usage grants.
+    const grokDirectories = yield* Effect.forEach(
+      Object.values(settings.providerInstances).filter(
+        (instance) =>
+          instance.driver === "grok" &&
+          instance.usageAccess === "allowed" &&
+          instance.enabled !== false &&
+          providerInstanceConfigEnabledFlag(instance.config) !== false &&
+          (instance.enabled === true ||
+            providerInstanceConfigEnabledFlag(instance.config) === true),
+      ),
+      (instance) =>
+        Effect.gen(function* () {
+          const environment = yield* mergeProviderInstanceEnvironment(
+            instance.environment?.filter(({ name }) => name.toUpperCase() === "GROK_HOME"),
+            hostEnvironment,
+          );
+          const home = yield* HostProcess.HomeDirectory;
+          return {
+            dir: path.resolve(
+              expandHomePath(environment.GROK_HOME?.trim() || path.join(home, ".grok"), home),
+              "sessions",
+            ),
+            fileName: "updates.jsonl",
+          };
+        }),
+    );
+    sources.push({ provider: "grok", format: grokUsageFormat, directories: grokDirectories });
+    for (const { provider, format, directories } of sources) {
+      for (const { dir: directory, fileName, refreshing } of directories) {
         if (refreshing) {
           const key = `${provider}\0${directory}`;
           if (seen.has(key)) continue;
