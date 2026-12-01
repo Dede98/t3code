@@ -1,7 +1,4 @@
-import {
-  proxyOAuthExternalMcpServers,
-  resolveExternalMcpServers,
-} from "@t3tools/provider-core/server/externalMcpServers";
+import { proxyT3OAuthMcpServers } from "@t3tools/provider-core/server/externalMcpServers";
 import { ProviderRegistrySessionLifecycle } from "../provider/ProviderRegistrySessionLifecycle.ts";
 import { ProviderRegistryRebuildBarrier } from "../provider/ProviderRegistryRebuildBarrier.ts";
 import { AgentScope } from "@t3tools/shared/AgentScope";
@@ -731,21 +728,18 @@ export const layerWithOptions = (
                 >(["orchestration", "worktree", "pull-requests", "issues"]);
                 if (browserToolsAvailable) capabilities.add("preview");
                 if (deviceToolsAvailable) capabilities.add("device");
-                // Unreadable settings withhold these servers too, as agentAccessSettings does above.
-                const externalMcpSettings = Option.isSome(serverSettings)
-                  ? yield* Effect.option(serverSettings.value.getSettings)
-                  : Option.none();
-                // One name, one server in every adapter: the user's own entry wins a clash.
-                const userServerNames = new Set(tools.servers.map((server) => server.name));
-                const externalMcpServers = Option.isSome(externalMcpSettings)
-                  ? resolveExternalMcpServers(
-                      externalMcpSettings.value,
-                      providerInstanceId,
-                      Option.isSome(externalMcpOAuth)
-                        ? yield* externalMcpOAuth.value.connectedServerIds
-                        : undefined,
-                    ).filter((server) => !userServerNames.has(server.name))
-                  : [];
+                const signedInMcpServers = Option.isSome(externalMcpOAuth)
+                  ? yield* externalMcpOAuth.value.connectedServerIds
+                  : new Set<string>();
+                // Adapters never see a server T3 signs in to, only its proxy address.
+                const toolsFor = (session: {
+                  readonly endpoint: string;
+                  readonly authorizationHeader: string;
+                }) =>
+                  agentTools(
+                    proxyT3OAuthMcpServers(tools.servers, session, signedInMcpServers),
+                    tools.disabledSkills,
+                  );
                 const backgroundWait = yield* registry.get(providerInstanceId).pipe(
                   Effect.flatMap((adapter) => adapter.getCapabilities()),
                   Effect.map((adapter) => adapter.tools.supportsBackgroundWait === true),
@@ -787,14 +781,7 @@ export const layerWithOptions = (
                   ) {
                     // The credential stays; the user's tools are re-read on
                     // every prepare so a reopened process picks up an edit.
-                    yield* mcpSessions.set({
-                      ...existing,
-                      tools,
-                      externalMcpServers: proxyOAuthExternalMcpServers(
-                        externalMcpServers,
-                        existing,
-                      ),
-                    });
+                    yield* mcpSessions.set({ ...existing, tools: toolsFor(existing) });
                     return { mcpCredentialId: existing.providerSessionId, issued: false };
                   }
                   dropMcpCredentialReservation(threadId, existing.providerSessionId);
@@ -809,11 +796,7 @@ export const layerWithOptions = (
                 });
                 yield* mcpSessions.set({
                   ...credential.config,
-                  tools,
-                  externalMcpServers: proxyOAuthExternalMcpServers(
-                    externalMcpServers,
-                    credential.config,
-                  ),
+                  tools: toolsFor(credential.config),
                   hasPendingWake: projectionStore
                     .getThreadRecords(threadId, ["runs", "subagents"])
                     .pipe(

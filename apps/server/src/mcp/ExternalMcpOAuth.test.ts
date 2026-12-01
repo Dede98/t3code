@@ -2,8 +2,8 @@ import * as NodeCrypto from "@effect/platform-node/NodeCrypto";
 import { describe, expect, it } from "@effect/vitest";
 import {
   DEFAULT_SERVER_SETTINGS,
-  ExternalMcpServerId,
-  type ExternalMcpServerConfig,
+  McpServerName,
+  type McpServerConfig,
   type ServerSettings,
 } from "@t3tools/contracts";
 import * as Deferred from "effect/Deferred";
@@ -20,19 +20,17 @@ import * as ServerSecretStore from "../auth/ServerSecretStore.ts";
 import { ServerSettingsService } from "../serverSettings.ts";
 import * as ExternalMcpOAuth from "./ExternalMcpOAuth.ts";
 
-const serverId = ExternalMcpServerId.make("linear");
+const serverId = McpServerName.make("linear");
 const MCP_URL = "https://mcp.example.com/mcp";
 const ISSUER = "https://auth.example.com";
 
-const settingsWith = (servers: Record<string, ExternalMcpServerConfig>): ServerSettings => ({
+const settingsWith = (servers: Record<string, McpServerConfig>): ServerSettings => ({
   ...DEFAULT_SERVER_SETTINGS,
-  externalMcpServers: servers as ServerSettings["externalMcpServers"],
+  mcpServers: servers as ServerSettings["mcpServers"],
 });
-const oauthServer: ExternalMcpServerConfig = {
-  url: MCP_URL,
-  headers: [],
+const oauthServer: McpServerConfig = {
   enabled: true,
-  auth: { type: "oauth" },
+  transport: { type: "http", url: MCP_URL, headers: [], t3OAuth: {} },
 };
 
 type RefreshMode = "ok" | "invalid_grant" | "down";
@@ -293,6 +291,36 @@ describe("ExternalMcpOAuth", () => {
           Stream.runHead,
         );
         expect(stored.size).toBe(0);
+      }),
+    ),
+  );
+
+  it.effect("ends the sign-in when the server moves to an address a token may not travel to", () =>
+    withOAuth(({ oauth, stored, settings }) =>
+      Effect.gen(function* () {
+        yield* signIn(oauth);
+        yield* SubscriptionRef.set(
+          settings,
+          settingsWith({
+            [serverId]: {
+              enabled: true,
+              transport: {
+                type: "http",
+                url: "http://mcp.example.com/mcp",
+                headers: [],
+                t3OAuth: {},
+              },
+            },
+          }),
+        );
+        yield* oauth.connectedServerIdsChanges.pipe(
+          Stream.filter((ids) => !ids.has(serverId)),
+          Stream.runHead,
+        );
+        expect(stored.size).toBe(0);
+        expect(
+          (yield* Effect.flip(oauth.start({ serverId, callbackMode: "client" }))).message,
+        ).toMatch(/HTTPS/u);
       }),
     ),
   );

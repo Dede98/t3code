@@ -67,7 +67,7 @@ describe("RPC authorization scopes", () => {
     );
   });
 
-  it("keeps external MCP sign-ins, which store credentials every agent can use, behind settings write", () => {
+  it("keeps MCP sign-ins, which change the servers agents get, behind provider management", () => {
     expect(requiredScopeForRpcMethod(WS_METHODS.externalMcpOAuthSubscribe)).toBe(
       AuthOrchestrationReadScope,
     );
@@ -77,7 +77,7 @@ describe("RPC authorization scopes", () => {
       WS_METHODS.externalMcpOAuthCancel,
       WS_METHODS.externalMcpOAuthLogout,
     ]) {
-      expect(requiredScopeForRpcMethod(method)).toBe(AuthSettingsWriteScope);
+      expect(requiredScopeForRpcMethod(method)).toBe(AuthProvidersManageScope);
     }
   });
 

@@ -1,4 +1,3 @@
-import type { ExternalMcpServer } from "./externalMcpServers.ts";
 import type {
   EnvironmentId,
   ProviderInstanceId,
@@ -48,7 +47,6 @@ export const EMPTY_MCP_PROVIDER_SESSION_TOOLS: McpProviderSessionTools = {
 };
 
 export interface McpProviderSessionConfig {
-  readonly externalMcpServers?: ReadonlyArray<ExternalMcpServer>;
   readonly environmentId: EnvironmentId;
   readonly threadId: ThreadId;
   readonly providerSessionId: string;

@@ -9,7 +9,7 @@ import {
   type ExternalMcpOAuthStartInput,
   type ExternalMcpOAuthStatus,
   type ExternalMcpOAuthStatuses,
-  type ExternalMcpServerConfig,
+  type McpServerT3OAuth,
   type ServerSettings,
 } from "@t3tools/contracts";
 import * as Clock from "effect/Clock";
@@ -83,29 +83,36 @@ interface Flow {
   readonly scope: Scope.Closeable;
 }
 
+/** What a sign-in is made for: the server's address and its `t3OAuth` settings. */
+interface OAuthServer {
+  readonly url: string;
+  readonly t3OAuth: McpServerT3OAuth;
+}
+
 interface State {
-  /** OAuth servers in settings. */
-  readonly servers: ReadonlyMap<string, ExternalMcpServerConfig>;
+  /** The environment's servers T3 signs in to. */
+  readonly servers: ReadonlyMap<string, OAuthServer>;
   readonly records: ReadonlyMap<string, StoredRecord>;
   readonly flows: ReadonlyMap<string, Flow>;
   readonly errors: ReadonlyMap<string, string>;
 }
 
-const secretName = (serverId: string) =>
-  `mcp-oauth-${Base64Url.encode(new TextEncoder().encode(serverId))}`;
-
 const oauthServers = (settings: ServerSettings) =>
   new Map(
-    Object.entries(settings.externalMcpServers).filter(
-      ([, server]) => server.auth?.type === "oauth",
+    Object.entries(settings.mcpServers).flatMap(([name, { transport }]) =>
+      // A token only ever travels over HTTPS, or to this machine.
+      transport.type === "http" &&
+      transport.t3OAuth !== undefined &&
+      OAuthClient.isSecureEndpoint(transport.url)
+        ? [[name, { url: transport.url, t3OAuth: transport.t3OAuth }] as const]
+        : [],
     ),
   );
 
-const configuredClientId = (server: ExternalMcpServerConfig) =>
-  server.auth?.type === "oauth" ? (server.auth.clientId ?? null) : null;
+const configuredClientId = (server: OAuthServer) => server.t3OAuth.clientId ?? null;
 
 /** A record is only valid for the URL and client it was made for. */
-const recordMatches = (record: StoredRecord, server: ExternalMcpServerConfig) =>
+const recordMatches = (record: StoredRecord, server: OAuthServer) =>
   record.serverUrl === server.url && record.configuredClientId === configuredClientId(server);
 
 const connectedIds = (state: State): ReadonlySet<string> =>
@@ -246,8 +253,11 @@ const make = Effect.gen(function* () {
 
   const persist = (serverId: string, record: StoredRecord | undefined) =>
     (record === undefined
-      ? secrets.remove(secretName(serverId))
-      : secrets.set(secretName(serverId), new TextEncoder().encode(encodeRecord(record)))
+      ? secrets.remove(OAuthClient.oauthSecretName(serverId))
+      : secrets.set(
+          OAuthClient.oauthSecretName(serverId),
+          new TextEncoder().encode(encodeRecord(record)),
+        )
     ).pipe(
       Effect.catch((cause) =>
         Effect.logWarning("Could not persist MCP OAuth credential", { serverId, cause }),
@@ -255,7 +265,7 @@ const make = Effect.gen(function* () {
     );
 
   const load = (serverId: string) =>
-    secrets.get(secretName(serverId)).pipe(
+    secrets.get(OAuthClient.oauthSecretName(serverId)).pipe(
       Effect.map(Option.flatMap((bytes) => decodeRecord(new TextDecoder().decode(bytes)))),
       Effect.orElseSucceed(() => Option.none<StoredRecord>()),
     );
@@ -376,7 +386,11 @@ const make = Effect.gen(function* () {
       Effect.flatMap((current) => {
         const server = current.servers.get(serverId);
         return server === undefined
-          ? Effect.fail(oauthError(`${serverId} is not an OAuth MCP server.`))
+          ? Effect.fail(
+              oauthError(
+                `T3 Code can't sign in to ${serverId}. It needs an HTTPS address and Sign in with OAuth turned on.`,
+              ),
+            )
           : Effect.succeed(server);
       }),
     );
@@ -384,9 +398,9 @@ const make = Effect.gen(function* () {
   /** Reuses the stored registration while the authorization server and client stay the same. */
   const ensureRegistration = Effect.fn("ExternalMcpOAuth.ensureRegistration")(function* (
     serverId: string,
-    server: ExternalMcpServerConfig,
+    server: OAuthServer,
   ) {
-    const scopes = server.auth?.type === "oauth" ? server.auth.scopes : undefined;
+    const { scopes } = server.t3OAuth;
     const discovered = yield* withHttp(OAuthClient.discover(server.url, scopes));
     const existing = (yield* SubscriptionRef.get(state)).records.get(serverId);
     if (

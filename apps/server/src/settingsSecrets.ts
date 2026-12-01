@@ -4,7 +4,6 @@ import {
   CloudSpeechCredentials,
   CodexSettings,
   EasDeviceHostConfig,
-  type ExternalMcpServerId,
   type ProviderInstanceConfig,
   type ProviderInstanceId,
   type ServerSettings,
@@ -50,7 +49,7 @@ const encode = (value: string) => Buffer.from(value, "utf8").toString("base64url
 
 export interface SettingsSecret {
   readonly secretName: string;
-  readonly kind: "field" | "environment" | "mcp-header";
+  readonly kind: "field" | "environment";
   readonly value: string;
   readonly redacted: boolean;
   readonly sensitive: boolean;
@@ -66,7 +65,6 @@ type SecretFieldsMapper = (
   name: SecretSlotName,
 ) => Record<string, unknown>;
 type ProviderEnvironment = NonNullable<ProviderInstanceConfig["environment"]>;
-type ExternalMcpHeaders = ServerSettings["externalMcpServers"][ExternalMcpServerId]["headers"];
 
 export function mapSettingsSecrets(
   settings: ServerSettings,
@@ -93,48 +91,27 @@ export function mapSettingsSecrets(
     return next;
   };
 
-  return mapSecretFieldGroups(
-    settings,
-    mapFields,
-    (instanceId, environment) =>
-      environment.map((variable) => {
-        const { valueRedacted: _omit, ...rest } = variable;
-        // A secret reference is not itself secret; storage sees the value cleared.
-        const reference = typeof variable.value === "string" ? undefined : variable.value;
-        const result = map({
-          secretName: `provider-env-${encode(instanceId)}-${encode(variable.name)}`,
-          kind: "environment",
-          value: typeof variable.value === "string" ? variable.value : "",
-          redacted: reference === undefined && variable.valueRedacted === true,
-          sensitive: variable.sensitive,
-          providerInstanceId: instanceId,
-          environmentVariable: variable.name,
-        });
-        if (reference !== undefined) return { ...rest, value: reference };
-        return {
-          ...rest,
-          value: result.value,
-          ...(result.redacted ? { valueRedacted: true } : {}),
-        };
-      }),
-    (serverId, headers) =>
-      headers.map((header) => {
-        const result = map({
-          secretName: `mcp-header-${encode(serverId)}-${encode(header.name.toLowerCase())}`,
-          kind: "mcp-header",
-          value: header.value,
-          redacted: header.valueRedacted === true,
-          sensitive: header.sensitive,
-          providerInstanceId: serverId,
-          environmentVariable: header.name,
-        });
-        const { valueRedacted: _omit, ...rest } = header;
-        return {
-          ...rest,
-          value: result.value,
-          ...(result.redacted ? { valueRedacted: true } : {}),
-        };
-      }),
+  return mapSecretFieldGroups(settings, mapFields, (instanceId, environment) =>
+    environment.map((variable) => {
+      const { valueRedacted: _omit, ...rest } = variable;
+      // A secret reference is not itself secret; storage sees the value cleared.
+      const reference = typeof variable.value === "string" ? undefined : variable.value;
+      const result = map({
+        secretName: `provider-env-${encode(instanceId)}-${encode(variable.name)}`,
+        kind: "environment",
+        value: typeof variable.value === "string" ? variable.value : "",
+        redacted: reference === undefined && variable.valueRedacted === true,
+        sensitive: variable.sensitive,
+        providerInstanceId: instanceId,
+        environmentVariable: variable.name,
+      });
+      if (reference !== undefined) return { ...rest, value: reference };
+      return {
+        ...rest,
+        value: result.value,
+        ...(result.redacted ? { valueRedacted: true } : {}),
+      };
+    }),
   );
 }
 
@@ -177,10 +154,6 @@ function mapSecretFieldGroups(
     _instanceId,
     environment,
   ) => environment,
-  mapMcpHeaders: (serverId: string, headers: ExternalMcpHeaders) => ExternalMcpHeaders = (
-    _serverId,
-    headers,
-  ) => headers,
 ): ServerSettings {
   const providerInstances = Object.fromEntries(
     Object.entries(settings.providerInstances).map(([instanceId, instance]) => {
@@ -232,16 +205,6 @@ function mapSecretFieldGroups(
     ]),
   ) as ServerSettings["usageLimitSources"];
 
-  const externalMcpServers = Object.fromEntries(
-    Object.entries(settings.externalMcpServers).map(([serverId, server]) => [
-      serverId,
-      {
-        ...server,
-        headers: mapMcpHeaders(serverId, server.headers),
-      },
-    ]),
-  ) as ServerSettings["externalMcpServers"];
-
   const textGenerators = Object.fromEntries(
     Object.entries(settings.textGenerators).map(([id, generator]) => [
       id,
@@ -288,7 +251,6 @@ function mapSecretFieldGroups(
     providerInstances,
     sourceControlHosts,
     usageLimitSources,
-    externalMcpServers,
     textGenerators,
     easDeviceHosts,
     simlockDeviceHosts,
@@ -404,23 +366,43 @@ export function withoutRedirectedSecrets(
     simlockDeviceHosts: next.simlockDeviceHosts.map((host) =>
       rebound(host, simlockHosts.get(host.id), "agentToken", "gatewayUrl"),
     ),
-    externalMcpServers: Object.fromEntries(
-      Object.entries(next.externalMcpServers).map(([id, server]) => {
-        const previous = current.externalMcpServers[id as ExternalMcpServerId];
+    // Fork: the settings page sends kept header secrets back redacted, so they get the same rule.
+    mcpServers: Object.fromEntries(
+      Object.entries(next.mcpServers).map(([name, server]) => {
+        const previous = current.mcpServers[name as keyof typeof current.mcpServers]?.transport;
+        const { transport } = server;
         return [
-          id,
-          previous !== undefined && destination(previous.url) !== destination(server.url)
-            ? { ...server, headers: server.headers.map(withoutKeptValue) }
+          name,
+          previous?.type === "http" &&
+          transport.type === "http" &&
+          destination(previous.url) !== destination(transport.url)
+            ? {
+                ...server,
+                transport: {
+                  ...transport,
+                  headers: transport.headers.map(withoutKeptValue),
+                  ...(transport.oauth?.clientSecret === undefined
+                    ? {}
+                    : {
+                        oauth: {
+                          ...transport.oauth,
+                          clientSecret: withoutKeptValue(transport.oauth.clientSecret),
+                        },
+                      }),
+                },
+              }
             : server,
         ];
       }),
-    ) as ServerSettings["externalMcpServers"],
+    ) as ServerSettings["mcpServers"],
   };
 }
 
-/** A header the client sent back redacted keeps its saved value; this asks for a new one instead. */
-function withoutKeptValue(header: ExternalMcpHeaders[number]): ExternalMcpHeaders[number] {
-  if (header.valueRedacted !== true || header.value !== "") return header;
-  const { valueRedacted: _omit, ...rest } = header;
-  return rest;
+/** A value the client sent back redacted keeps its saved secret; this asks for a new one instead. */
+function withoutKeptValue<T extends { readonly value: string; readonly valueRedacted?: boolean }>(
+  variable: T,
+): T {
+  if (variable.valueRedacted !== true || variable.value !== "") return variable;
+  const { valueRedacted: _omit, ...rest } = variable;
+  return rest as T;
 }

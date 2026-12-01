@@ -1,15 +1,19 @@
 import { afterEach, describe, expect, it } from "vite-plus/test";
 import {
   DEFAULT_SERVER_SETTINGS,
-  ProviderInstanceId,
-  type ExternalMcpServerConfig,
+  ProjectId,
+  ThreadId,
+  type McpServerConfig,
+  type OrchestrationV2AppThread,
   type ServerSettings,
+  type ThreadToolOverrides,
 } from "@t3tools/contracts";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
 import { HttpClient, HttpClientResponse, HttpRouter } from "effect/http";
 
+import * as ProjectionStore from "../orchestration-v2/ProjectionStore.ts";
 import { ServerSettingsService } from "../serverSettings.ts";
 import * as ExternalMcpOAuth from "./ExternalMcpOAuth.ts";
 import * as ExternalMcpProxy from "./ExternalMcpProxy.ts";
@@ -23,25 +27,33 @@ afterEach(async () => {
 
 const UPSTREAM = "https://mcp.example.com/mcp";
 const PROXY = "http://t3.test/mcp-external/linear";
-const providerInstanceId = ProviderInstanceId.make("codex_work");
+const threadId = ThreadId.make("thread-1");
+const projectId = ProjectId.make("project-1");
+const oauthServer: McpServerConfig = {
+  enabled: true,
+  transport: {
+    type: "http",
+    url: UPSTREAM,
+    headers: [{ name: "x-workspace", value: "acme", sensitive: false }],
+    t3OAuth: {},
+  },
+};
 
 const fixture = (input: {
   readonly upstreamStatuses?: ReadonlyArray<number>;
   readonly tokens?: ReadonlyArray<string | undefined>;
-  readonly server?: Partial<ExternalMcpServerConfig>;
+  readonly server?: McpServerConfig;
+  /** The project's own entry under the same name. */
+  readonly projectServer?: McpServerConfig;
+  readonly toolOverrides?: ThreadToolOverrides;
+  readonly threadGone?: boolean;
 }) => {
   const upstream: Array<{ headers: Readonly<Record<string, string>>; body: string }> = [];
   const accessTokenCalls: Array<string | undefined> = [];
   const invalidated: Array<string> = [];
   const statuses = [...(input.upstreamStatuses ?? [200])];
   const tokens = [...(input.tokens ?? ["up-1"])];
-  const server: ExternalMcpServerConfig = {
-    url: UPSTREAM,
-    headers: [{ name: "x-workspace", value: "acme", sensitive: false }],
-    enabled: true,
-    auth: { type: "oauth" },
-    ...input.server,
-  };
+  const server = input.server ?? oauthServer;
   const client = HttpClient.make((request) =>
     Effect.sync(() => {
       upstream.push({
@@ -70,7 +82,7 @@ const fixture = (input: {
             Effect.succeed(
               token === "t3-session"
                 ? ({
-                    thread: { providerInstanceId },
+                    thread: { threadId },
                   } as unknown as McpInvocationContext.McpThreadInvocationScope)
                 : undefined,
             ),
@@ -87,10 +99,28 @@ const fixture = (input: {
         }),
       ),
       Layer.provideMerge(
+        Layer.mock(ProjectionStore.ProjectionStoreV2)({
+          findThread: () =>
+            Effect.succeed(
+              input.threadGone
+                ? null
+                : ({
+                    projectId,
+                    toolOverrides: input.toolOverrides,
+                  } as unknown as OrchestrationV2AppThread),
+            ),
+        }),
+      ),
+      Layer.provideMerge(
         Layer.mock(ServerSettingsService)({
           getSettings: Effect.succeed({
             ...DEFAULT_SERVER_SETTINGS,
-            externalMcpServers: { linear: server } as ServerSettings["externalMcpServers"],
+            mcpServers: { linear: server } as ServerSettings["mcpServers"],
+            projectSettingsOverrides: (input.projectServer === undefined
+              ? {}
+              : {
+                  [projectId]: { mcpServers: { linear: input.projectServer } },
+                }) as ServerSettings["projectSettingsOverrides"],
           }),
         }),
       ),
@@ -125,13 +155,21 @@ describe("external MCP proxy", () => {
     expect(upstream).toEqual([]);
   });
 
-  it("hides servers the calling provider instance may not use", async () => {
-    for (const server of [
-      { providerInstances: [ProviderInstanceId.make("claude_personal")] },
-      { enabled: false },
-      { auth: { type: "none" as const } },
+  it("serves only a signed-in server that is on for the calling thread", async () => {
+    const http = (patch: object): McpServerConfig => ({
+      enabled: true,
+      transport: { type: "http", url: UPSTREAM, headers: [], t3OAuth: {}, ...patch },
+    });
+    for (const input of [
+      { server: { ...oauthServer, enabled: false } },
+      { toolOverrides: { mcpServers: { linear: false } } },
+      { threadGone: true },
+      // The project's own server under this name does not borrow the environment's sign-in.
+      { projectServer: http({ url: "https://elsewhere.example.com/mcp" }) },
+      { server: http({ t3OAuth: undefined }) },
+      { server: http({ url: "http://mcp.example.com/mcp" }) },
     ]) {
-      const { handler, upstream } = fixture({ server });
+      const { handler, upstream } = fixture(input);
       const response = await handler(post());
       expect(response.status).toBe(404);
       await response.text();
@@ -139,8 +177,36 @@ describe("external MCP proxy", () => {
     }
   });
 
+  it("serves a server the thread switches on though the environment has it off", async () => {
+    const { handler, upstream } = fixture({
+      server: { ...oauthServer, enabled: false },
+      toolOverrides: { mcpServers: { linear: true } },
+    });
+    const response = await handler(post());
+    expect(response.status).toBe(200);
+    await response.text();
+    expect(upstream).toHaveLength(1);
+  });
+
+  it("sends the sign-in, not an Authorization header written for the server", async () => {
+    const { handler, upstream } = fixture({
+      server: {
+        enabled: true,
+        transport: {
+          type: "http",
+          url: UPSTREAM,
+          headers: [{ name: "Authorization", value: "Bearer written", sensitive: true }],
+          t3OAuth: {},
+        },
+      },
+    });
+    await (await handler(post())).text();
+    expect(upstream[0]?.headers.authorization).toBe("Bearer up-1");
+    expect(JSON.stringify(upstream[0]?.headers)).not.toContain("written");
+  });
+
   it("swaps T3's credential for the upstream bearer and forwards only MCP headers", async () => {
-    const { handler, upstream } = fixture({ server: { providerInstances: [providerInstanceId] } });
+    const { handler, upstream } = fixture({});
     const response = await handler(post());
     expect(response.status).toBe(200);
     expect(await response.text()).toBe("upstream-body");

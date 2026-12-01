@@ -3,7 +3,6 @@ import * as NodeCrypto from "@effect/platform-node/NodeCrypto";
 import * as NodeServices from "@effect/platform-node/NodeServices";
 import {
   DEFAULT_SERVER_SETTINGS,
-  ExternalMcpServerId,
   globalIdleCompaction,
   type ManagedPolicyDocument,
   ModelSelection,
@@ -20,6 +19,7 @@ import {
   UsageLimitSourceId,
   type SettingsSecretValue,
   type SimlockDeviceHostConfig,
+  McpServerName,
 } from "@t3tools/contracts";
 import { createModelSelection } from "@t3tools/shared/model";
 import { assert, it } from "@effect/vitest";
@@ -1615,13 +1615,6 @@ it.layer(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer))("server settings"
               maxConcurrentSessions: 2,
             },
           ],
-          externalMcpServers: {
-            [ExternalMcpServerId.make("assets")]: {
-              url: "https://asset.example/mcp",
-              enabled: true,
-              headers: [{ name: "Authorization", value: "mcp-secret", sensitive: true }],
-            },
-          },
         });
         const values = [
           "config-secret",
@@ -1631,7 +1624,6 @@ it.layer(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer))("server settings"
           "gitcafe-secret",
           "quota-secret",
           "expo-secret",
-          "mcp-secret",
         ];
         const client = ServerSettingsModule.redactServerSettingsForClient(saved, {
           secretReferences: true,
@@ -1649,7 +1641,6 @@ it.layer(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer))("server settings"
           sourceControlHosts: client.sourceControlHosts,
           usageLimitSources: client.usageLimitSources,
           easDeviceHosts: client.easDeviceHosts,
-          externalMcpServers: client.externalMcpServers,
         });
         for (const value of values) assert.include(JSON.stringify(echoed), value);
         const renamed = yield* service.updateProviderInstance({
@@ -1702,7 +1693,6 @@ it.layer(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer))("server settings"
           sourceControlHostSecretName({ kind: "gitcafe", field: "token", serverHost: null }),
           "usage-limit-source-aHVi",
           "device-host-ZWFz-YWNjZXNzVG9rZW4",
-          "mcp-header-YXNzZXRz-YXV0aG9yaXphdGlvbg",
         ];
         for (const name of secretNames) {
           assert.isTrue(Option.isSome(yield* store.get(name)), name);
@@ -1736,7 +1726,6 @@ it.layer(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer))("server settings"
           },
           usageLimitSources: { [UsageLimitSourceId.make("hub")]: null },
           easDeviceHosts: [],
-          externalMcpServers: {},
         });
         for (const name of secretNames) {
           assert.isTrue(Option.isNone(yield* store.get(name)));
@@ -2990,78 +2979,27 @@ it.layer(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer))("server settings"
     }).pipe(Effect.provide(layerServerSettings())),
   );
 
-  it.effect("stores and round-trips sensitive external MCP headers outside settings.json", () =>
-    Effect.gen(function* () {
-      const serverSettings = yield* ServerSettingsModule.ServerSettingsService;
-      const serverConfig = yield* ServerConfig.ServerConfig;
-      const fileSystem = yield* FileSystem.FileSystem;
-      const serverId = ExternalMcpServerId.make("assets");
-
-      const next = yield* serverSettings.updateSettings({
-        externalMcpServers: {
-          [serverId]: {
-            url: "https://asset.example/mcp",
-            enabled: true,
-            headers: [{ name: "Authorization", value: "Bearer secret-token", sensitive: true }],
-          },
-        },
-      });
-      assert.equal(next.externalMcpServers[serverId]?.headers[0]?.value, "Bearer secret-token");
-      assert.equal(next.externalMcpServers[serverId]?.headers[0]?.valueRedacted, true);
-
-      const raw = yield* fileSystem.readFileString(serverConfig.settingsPath);
-      assert.notInclude(raw, "secret-token");
-
-      const roundTripped = yield* serverSettings.updateSettings({
-        externalMcpServers: {
-          [serverId]: {
-            url: "https://asset.example/mcp",
-            enabled: true,
-            headers: [{ name: "Authorization", value: "", sensitive: true, valueRedacted: true }],
-          },
-        },
-      });
-      assert.equal(
-        roundTripped.externalMcpServers[serverId]?.headers[0]?.value,
-        "Bearer secret-token",
-      );
-
-      const redacted = ServerSettingsModule.redactServerSettingsForClient(roundTripped, {
-        secretReferences: true,
-      });
-      assert.equal(redacted.externalMcpServers[serverId]?.headers[0]?.value, "");
-      assert.equal(redacted.externalMcpServers[serverId]?.headers[0]?.valueRedacted, true);
-
-      yield* serverSettings.updateSettings({ externalMcpServers: {} });
-      const afterDelete = yield* serverSettings.updateSettings({
-        externalMcpServers: {
-          [serverId]: {
-            url: "https://asset.example/mcp",
-            enabled: true,
-            headers: [{ name: "Authorization", value: "", sensitive: true, valueRedacted: true }],
-          },
-        },
-      });
-      assert.equal(afterDelete.externalMcpServers[serverId]?.headers[0]?.value, "");
-    }).pipe(Effect.provide(layerServerSettings())),
-  );
-
   it.effect("drops a kept MCP header secret when the server address changes", () =>
     Effect.gen(function* () {
       const serverSettings = yield* ServerSettingsModule.ServerSettingsService;
-      const serverId = ExternalMcpServerId.make("assets");
+      const name = McpServerName.make("assets");
       const server = (url: string, header: { value: string; valueRedacted?: boolean }) => ({
-        externalMcpServers: {
-          [serverId]: {
-            url,
+        mcpServers: {
+          [name]: {
             enabled: true,
-            headers: [{ name: "Authorization", sensitive: true, ...header }],
+            transport: {
+              type: "http" as const,
+              url,
+              headers: [{ name: "Authorization", sensitive: true, ...header }],
+            },
           },
         },
       });
       const kept = { value: "", valueRedacted: true };
-      const headerValue = (settings: ServerSettings) =>
-        settings.externalMcpServers[serverId]?.headers[0]?.value;
+      const headerValue = (settings: ServerSettings) => {
+        const transport = settings.mcpServers[name]?.transport;
+        return transport?.type === "http" ? transport.headers[0]?.value : undefined;
+      };
 
       yield* serverSettings.updateSettings(
         server("https://asset.example/mcp", { value: "Bearer secret-token" }),
@@ -3089,113 +3027,130 @@ it.layer(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer))("server settings"
     }).pipe(Effect.provide(layerServerSettings())),
   );
 
-  it.effect("preserves redacted MCP secrets by case-insensitive header identity", () =>
+  it.effect("drops a kept OAuth client secret when the MCP server address changes", () =>
     Effect.gen(function* () {
       const serverSettings = yield* ServerSettingsModule.ServerSettingsService;
-      const serverId = ExternalMcpServerId.make("identity");
-      const server = (
-        headers: ReadonlyArray<{
-          name: string;
-          value: string;
-          sensitive: boolean;
-          valueRedacted?: boolean;
-        }>,
-      ) => ({
-        url: "https://identity.example/mcp",
-        enabled: true,
-        headers,
-      });
-
-      yield* serverSettings.updateSettings({
-        externalMcpServers: {
-          [serverId]: server([
-            { name: "Authorization", value: "Bearer auth-secret", sensitive: true },
-            { name: "X-Api-Key", value: "api-secret", sensitive: true },
-          ]),
+      const name = McpServerName.make("gmail");
+      const server = (url: string, clientSecret: { value: string; valueRedacted?: boolean }) => ({
+        mcpServers: {
+          [name]: {
+            enabled: true,
+            transport: {
+              type: "http" as const,
+              url,
+              headers: [],
+              oauth: { clientId: "client", clientSecret: { sensitive: true, ...clientSecret } },
+            },
+          },
         },
       });
+      const kept = { value: "", valueRedacted: true };
+      const secret = (settings: ServerSettings) => {
+        const transport = settings.mcpServers[name]?.transport;
+        return transport?.type === "http" ? transport.oauth?.clientSecret?.value : undefined;
+      };
 
-      const reordered = yield* serverSettings.updateSettings({
-        externalMcpServers: {
-          [serverId]: server([
-            { name: "X-Api-Key", value: "", sensitive: true, valueRedacted: true },
-            { name: "Authorization", value: "", sensitive: true, valueRedacted: true },
-          ]),
-        },
-      });
-      assert.deepEqual(
-        reordered.externalMcpServers[serverId]?.headers.map(({ name, value }) => ({ name, value })),
-        [
-          { name: "X-Api-Key", value: "api-secret" },
-          { name: "Authorization", value: "Bearer auth-secret" },
-        ],
-      );
-
-      const deletedFirst = yield* serverSettings.updateSettings({
-        externalMcpServers: {
-          [serverId]: server([
-            { name: "authorization", value: "", sensitive: true, valueRedacted: true },
-          ]),
-        },
-      });
+      yield* serverSettings.updateSettings(server("https://mcp.example/v1", { value: "s3cret" }));
       assert.equal(
-        deletedFirst.externalMcpServers[serverId]?.headers[0]?.value,
-        "Bearer auth-secret",
+        secret(yield* serverSettings.updateSettings(server("https://mcp.example/v1", kept))),
+        "s3cret",
       );
-
-      const renamed = yield* serverSettings.updateSettings({
-        externalMcpServers: {
-          [serverId]: server([
-            { name: "X-Renamed", value: "", sensitive: true, valueRedacted: true },
-          ]),
-        },
-      });
-      assert.equal(renamed.externalMcpServers[serverId]?.headers[0]?.value, "");
-      assert.isUndefined(renamed.externalMcpServers[serverId]?.headers[0]?.valueRedacted);
+      assert.equal(
+        secret(yield* serverSettings.updateSettings(server("https://elsewhere.example/v1", kept))),
+        "",
+      );
     }).pipe(Effect.provide(layerServerSettings())),
   );
 
-  it.effect("deletes a stored MCP secret when the header becomes non-secret", () =>
+  it.effect("reads the sign-in T3 Code runs from a server written the short way", () =>
     Effect.gen(function* () {
+      const serverConfig = yield* ServerConfig.ServerConfig;
+      const fileSystem = yield* FileSystem.FileSystem;
       const serverSettings = yield* ServerSettingsModule.ServerSettingsService;
-      const serverId = ExternalMcpServerId.make("clear-secret");
-      const base = { url: "https://clear.example/mcp", enabled: true } as const;
+      yield* fileSystem.writeFileString(
+        serverConfig.settingsPath,
+        JSON.stringify({
+          mcpServers: {
+            linear: { url: "https://mcp.linear.app/mcp", t3OAuth: { scopes: ["read"] } },
+          },
+        }),
+      );
 
-      yield* serverSettings.updateSettings({
-        externalMcpServers: {
-          [serverId]: {
-            ...base,
-            headers: [{ name: "Authorization", value: "Bearer erase-me", sensitive: true }],
-          },
-        },
-      });
-      const cleared = yield* serverSettings.updateSettings({
-        externalMcpServers: {
-          [serverId]: {
-            ...base,
-            headers: [
-              {
-                name: "Authorization",
-                value: "",
-                sensitive: false,
-                valueRedacted: false,
-              },
-            ],
-          },
-        },
-      });
-      assert.equal(cleared.externalMcpServers[serverId]?.headers[0]?.value, "");
+      const { mcpServers } = yield* serverSettings.getSettings;
 
-      const cannotRestore = yield* serverSettings.updateSettings({
-        externalMcpServers: {
-          [serverId]: {
-            ...base,
-            headers: [{ name: "Authorization", value: "", sensitive: true, valueRedacted: true }],
-          },
-        },
+      assert.deepEqual(mcpServers[McpServerName.make("linear")]?.transport, {
+        type: "http",
+        url: "https://mcp.linear.app/mcp",
+        headers: [],
+        t3OAuth: { scopes: ["read"] },
       });
-      assert.equal(cannotRestore.externalMcpServers[serverId]?.headers[0]?.value, "");
     }).pipe(Effect.provide(layerServerSettings())),
+  );
+
+  it.effect("moves the retired external MCP servers and their secrets to mcpServers on load", () =>
+    Effect.gen(function* () {
+      const serverConfig = yield* ServerConfig.ServerConfig;
+      const fileSystem = yield* FileSystem.FileSystem;
+      const secrets = yield* ServerSecretStore.ServerSecretStore;
+      const serverSettings = yield* ServerSettingsModule.ServerSettingsService;
+      const encode = (value: string) => Buffer.from(value, "utf8").toString("base64url");
+      const text = (value: string) => new TextEncoder().encode(value);
+      const oldHeader = `mcp-header-${encode("CRM")}-${encode("authorization")}`;
+      const oldSignIn = `mcp-oauth-${encode("CRM")}`;
+      yield* secrets.set(oldHeader, text("Bearer crm-token"));
+      yield* secrets.set(oldSignIn, text("sign-in-record"));
+      yield* secrets.set(`mcp-oauth-${encode("linear")}`, text("linear-record"));
+      const kept = { name: "Authorization", value: "", sensitive: true, valueRedacted: true };
+      yield* fileSystem.writeFileString(
+        serverConfig.settingsPath,
+        JSON.stringify({
+          mcpServers: { crm: { command: "crm-tool" } },
+          externalMcpServers: {
+            CRM: {
+              url: "https://crm.example/mcp",
+              headers: [kept],
+              enabled: true,
+              auth: { type: "oauth", scopes: ["read"] },
+            },
+            linear: { url: "https://mcp.linear.app/mcp", auth: { type: "oauth" } },
+            scoped: { url: "https://scoped.example/mcp", providerInstances: ["codex"] },
+          },
+        }),
+      );
+
+      const { mcpServers } = yield* serverSettings.getSettings;
+
+      // The name a server of the user's own already has stays theirs.
+      assert.equal(mcpServers[McpServerName.make("crm")]?.transport.type, "stdio");
+      assert.deepEqual(mcpServers[McpServerName.make("crm-2")], {
+        enabled: true,
+        transport: {
+          type: "http",
+          url: "https://crm.example/mcp",
+          headers: [{ ...kept, value: "Bearer crm-token" }],
+          t3OAuth: { scopes: ["read"] },
+        },
+      });
+      assert.deepEqual(mcpServers[McpServerName.make("linear")]?.transport, {
+        type: "http",
+        url: "https://mcp.linear.app/mcp",
+        headers: [],
+        t3OAuth: {},
+      });
+      assert.isFalse(mcpServers[McpServerName.make("scoped")]?.enabled);
+
+      const raw = yield* fileSystem.readFileString(serverConfig.settingsPath);
+      assert.notInclude(raw, "externalMcpServers");
+      assert.notInclude(raw, "crm-token");
+      assert.isTrue(Option.isNone(yield* secrets.get(oldHeader)));
+      assert.isTrue(Option.isNone(yield* secrets.get(oldSignIn)));
+      const signIn = (server: string) =>
+        secrets
+          .get(`mcp-oauth-${encode(server)}`)
+          .pipe(Effect.map(Option.map((bytes) => new TextDecoder().decode(bytes))));
+      assert.deepEqual(yield* signIn("crm-2"), Option.some("sign-in-record"));
+      assert.deepEqual(yield* signIn("linear"), Option.some("linear-record"));
+    }).pipe(Effect.provide(layerServerSettingsWithSecrets())),
   );
 
   it.effect("rolls back provider secret changes when the settings file commit fails", () =>
@@ -3278,7 +3233,7 @@ it.layer(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer))("server settings"
     }),
   );
 
-  it.effect("rolls back external MCP header secrets when the settings file commit fails", () =>
+  it.effect("rolls back MCP header secrets when the settings file commit fails", () =>
     Effect.gen(function* () {
       const fileSystem = yield* FileSystem.FileSystem;
       let failRename = false;
@@ -3296,12 +3251,19 @@ it.layer(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer))("server settings"
             ? Effect.fail(writeFailure)
             : fileSystem.rename(fromPath, toPath),
       });
-      const serverId = ExternalMcpServerId.make("mcp_write_failure");
+      const serverId = McpServerName.make("mcp_write_failure");
       const server = (value: string) => ({
-        url: "https://rollback.example/mcp",
         enabled: true,
-        headers: [{ name: "Authorization", value, sensitive: true }],
+        transport: {
+          type: "http" as const,
+          url: "https://rollback.example/mcp",
+          headers: [{ name: "Authorization", value, sensitive: true }],
+        },
       });
+      const headerValue = (settings: ServerSettings) => {
+        const transport = settings.mcpServers[serverId]?.transport;
+        return transport?.type === "http" ? transport.headers[0]?.value : undefined;
+      };
       const settingsLayer = layerServerSettings().pipe(
         Layer.provideMerge(Layer.succeed(FileSystem.FileSystem, failingFileSystem)),
       );
@@ -3310,27 +3272,21 @@ it.layer(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer))("server settings"
         const serverSettings = yield* ServerSettingsModule.ServerSettingsService;
         settingsPathToFail = (yield* ServerConfig.ServerConfig).settingsPath;
         yield* serverSettings.updateSettings({
-          externalMcpServers: { [serverId]: server("Bearer kept") },
+          mcpServers: { [serverId]: server("Bearer kept") },
         });
 
         failRename = true;
         const failedUpdate = yield* serverSettings
-          .updateSettings({ externalMcpServers: { [serverId]: server("Bearer new") } })
+          .updateSettings({ mcpServers: { [serverId]: server("Bearer new") } })
           .pipe(Effect.result);
         assert.equal(failedUpdate._tag, "Failure");
-        assert.equal(
-          (yield* serverSettings.getSettings).externalMcpServers[serverId]?.headers[0]?.value,
-          "Bearer kept",
-        );
+        assert.equal(headerValue(yield* serverSettings.getSettings), "Bearer kept");
 
         const failedRemoval = yield* serverSettings
-          .updateSettings({ externalMcpServers: {} })
+          .updateSettings({ mcpServers: { [serverId]: null } })
           .pipe(Effect.result);
         assert.equal(failedRemoval._tag, "Failure");
-        assert.equal(
-          (yield* serverSettings.getSettings).externalMcpServers[serverId]?.headers[0]?.value,
-          "Bearer kept",
-        );
+        assert.equal(headerValue(yield* serverSettings.getSettings), "Bearer kept");
       }).pipe(Effect.provide(settingsLayer));
     }),
   );

@@ -950,7 +950,7 @@ const layerMakeRoutes = Layer.mergeAll(
     GuestHttp.layer,
     LinkThreadHttp.layer,
     DeviceHubProxy.layer,
-    ExternalMcpProxy.layer,
+    ExternalMcpProxy.layer.pipe(Layer.provide(ProjectionStoreV2.layer)),
     ServerBrowserStream.routeLayer,
     PreviewTunnel.routeLayer,
     ServerHttp.layerStaticAndDevRoute,

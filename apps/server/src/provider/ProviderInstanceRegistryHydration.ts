@@ -1,7 +1,6 @@
 // @effect-diagnostics nodeBuiltinImport:off
 import * as NodeCrypto from "node:crypto";
 import * as NodeUtil from "node:util";
-import { resolveExternalMcpServers } from "@t3tools/provider-core/server/externalMcpServers";
 import { ProviderRegistrySessionLifecycle } from "./ProviderRegistrySessionLifecycle.ts";
 import {
   defaultInstanceIdForDriver,
@@ -110,15 +109,10 @@ export const deriveProviderInstanceConfigMap = (
         ...entry,
         config: {
           ...entry.config,
-          externalMcpConfiguration: NodeCrypto.createHash("sha256")
+          // An MCP server edit or sign-in rebuilds instances, so idle sessions reopen with it.
+          mcpServersConfiguration: NodeCrypto.createHash("sha256")
             .update(
-              JSON.stringify(
-                resolveExternalMcpServers(
-                  settings,
-                  ProviderInstanceId.make(id),
-                  connectedOAuthMcpServers,
-                ),
-              ),
+              JSON.stringify([settings.mcpServers, [...(connectedOAuthMcpServers ?? [])].sort()]),
             )
             .digest("hex"),
         },

@@ -69,6 +69,7 @@ import {
   readSecretFieldValues,
   sourceControlHostSecretName,
 } from "./sourceControl/sourceControlHostSecrets.ts";
+import { migrateExternalMcpServers } from "./mcp/externalMcpServersMigration.ts";
 import {
   forgetMissingMcpServerSecrets,
   materializeMcpServerSecrets,
@@ -474,6 +475,8 @@ const LegacyProviderSettingsJson = fromLenientJson(
     providers: Schema.optionalKey(Schema.Record(Schema.String, Schema.Unknown)),
     bitbucket: Schema.optionalKey(Schema.Record(Schema.String, Schema.Unknown)),
     github: Schema.optionalKey(Schema.Record(Schema.String, Schema.Unknown)),
+    // Fork: retired for `mcpServers`.
+    externalMcpServers: Schema.optionalKey(Schema.Record(Schema.String, Schema.Unknown)),
   }),
 );
 const decodeLegacyProviderSettingsJsonExit = Schema.decodeUnknownExit(LegacyProviderSettingsJson);
@@ -508,6 +511,7 @@ function readMcpServerSnippet(entry: unknown): unknown {
         Predicate.isObject(oauth) && typeof oauth.clientSecret === "string"
           ? { ...oauth, clientSecret: { value: oauth.clientSecret } }
           : oauth,
+      t3OAuth: entry.t3OAuth,
     };
     return { ...enabled, transport: withoutUndefined(transport) };
   }
@@ -745,7 +749,6 @@ const ATOMIC_SETTINGS_KEYS: ReadonlySet<string> = new Set([
   "reviewGuideModelSelection",
   "textGenerationModelSelection",
   "fallbackModelSelection",
-  "externalMcpServers",
   "pullRequestMergeMethod",
   // Empty by default, these hold one whole value, which a managed policy can default.
   ...Object.entries(DEFAULT_SERVER_SETTINGS).flatMap(([key, value]) =>
@@ -1010,6 +1013,7 @@ const make = Effect.gen(function* () {
     let settings = managed.defaults;
     let legacyProviders: Readonly<Record<string, unknown>> | undefined;
     let legacySourceControl: Parameters<typeof migrateLegacySourceControlSettings>[1] = {};
+    let legacyExternalMcpServers: Readonly<Record<string, unknown>> = {};
     let parseFailure = Option.none<unknown>();
 
     if (yield* readConfigExists) {
@@ -1017,6 +1021,7 @@ const make = Effect.gen(function* () {
       if (file.legacy !== undefined) {
         legacyProviders = file.legacy.providers;
         legacySourceControl = { bitbucket: file.legacy.bitbucket, github: file.legacy.github };
+        legacyExternalMcpServers = file.legacy.externalMcpServers ?? {};
       }
       settings = file.settings;
       if (file.failure !== undefined) {
@@ -1119,8 +1124,34 @@ const make = Effect.gen(function* () {
     const sourceControlMigration = hasLegacySourceControl
       ? migrateLegacySourceControlSettings(folded, legacySourceControl)
       : { settings: folded, secretMoves: [] };
+    // The entries move even when a secret cannot be copied: that header then shows empty and
+    // asks for its value again.
+    const externalMcpMigration =
+      settingsFileTrusted && Object.keys(legacyExternalMcpServers).length > 0
+        ? migrateExternalMcpServers(sourceControlMigration.settings, legacyExternalMcpServers)
+        : { settings: sourceControlMigration.settings, secretMoves: [], unreadable: [] };
+    if (externalMcpMigration.unreadable.length > 0) {
+      yield* Effect.logWarning("left out external MCP servers that could not be read", {
+        servers: externalMcpMigration.unreadable,
+      });
+    }
+    const externalMcpSecretsCopied = yield* Effect.filter(
+      externalMcpMigration.secretMoves,
+      (move) =>
+        secretStore.get(move.from).pipe(
+          Effect.flatMap((secret) =>
+            Option.isNone(secret) ? Effect.void : secretStore.set(move.to, secret.value),
+          ),
+          Effect.as(true),
+          Effect.catch(() =>
+            Effect.logWarning("failed to copy an MCP server secret to its new name", {
+              secretName: move.to,
+            }).pipe(Effect.as(false)),
+          ),
+        ),
+    );
     const migrated = settingsFileTrusted
-      ? yield* moveInlineSettingsSecrets(sourceControlMigration.settings)
+      ? yield* moveInlineSettingsSecrets(externalMcpMigration.settings)
       : folded;
     if (
       migrated !== loaded ||
@@ -1128,7 +1159,7 @@ const make = Effect.gen(function* () {
       hasLegacySourceControl
     ) {
       yield* writeSettingsAtomically(migrated);
-      for (const move of sourceControlMigration.secretMoves) {
+      for (const move of [...sourceControlMigration.secretMoves, ...externalMcpSecretsCopied]) {
         yield* secretStore.remove(move.from).pipe(Effect.ignore);
       }
     }
@@ -1205,7 +1236,7 @@ const make = Effect.gen(function* () {
             secret.sensitive && secret.redacted
               ? (storedSecrets.get(secret.secretName) ?? "")
               : secret.value,
-          redacted: secret.sensitive && secret.kind !== "field" && secret.redacted,
+          redacted: secret.sensitive && secret.kind === "environment" && secret.redacted,
         })),
         mcpSecrets,
       );
@@ -1287,12 +1318,6 @@ const make = Effect.gen(function* () {
           return { value: secret.value, redacted: false };
         }
         if (secret.redacted) {
-          // A header marker only keeps an already stored sensitive header; it
-          // cannot promote a public or newly introduced header into a secret.
-          if (secret.kind === "mcp-header" && previous.get(secret.secretName)?.redacted !== true) {
-            changes.push({ ...metadata, kind: "remove", operation: "remove-secret" });
-            return { value: "", redacted: false };
-          }
           keptSecretNames.add(secret.secretName);
           nextSecretNames.add(secret.secretName);
           const inlineValue = inlineValues.get(secret.secretName);

@@ -1234,12 +1234,6 @@ function acpMcpContext(
   if (session === undefined) {
     return { servers: [], acpServers: [], httpServers: [] };
   }
-  const externalServers = (session.externalMcpServers ?? []).map((server) => ({
-    type: "http" as const,
-    name: server.name,
-    url: server.url,
-    headers: server.headers.map(({ name, value }) => ({ name, value })),
-  }));
   const exposure = mcpToolExposureMode(deferMcpTools);
   const bridgeToolExposure = exposure === "deferred-proxy" ? exposure : undefined;
   // Both lists carry them: an agent that takes T3's server over ACP or HTTP
@@ -1248,7 +1242,6 @@ function acpMcpContext(
   // codex-acp 1.2.0 and pi-acp drop injected HTTP servers, so HTTP is opt-in per flavor.
   return {
     servers: [
-      ...externalServers,
       {
         name: "t3-code",
         command: self.command,
@@ -1264,15 +1257,10 @@ function acpMcpContext(
       },
       ...userServers,
     ],
-    acpServers: [
-      ...externalServers,
-      { type: "acp", name: "t3-code", serverId: "t3-code" },
-      ...userServers,
-    ],
+    acpServers: [{ type: "acp", name: "t3-code", serverId: "t3-code" }, ...userServers],
     httpServers:
       mcpOverHttp === true
         ? [
-            ...externalServers,
             {
               type: "http",
               name: "t3-code",

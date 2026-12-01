@@ -1,4 +1,3 @@
-import { externalMcpHeadersRecord } from "@t3tools/provider-core/server/externalMcpServers";
 import type {
   Event as OpenCodeEvent,
   Message as OpenCodeMessage,
@@ -1181,22 +1180,6 @@ export const makeOpenCodeAdapterV2 = Effect.fn("makeOpenCodeAdapterV2")(function
               }),
             ),
           );
-        }
-
-        if (!connection.external) {
-          for (const server of mcpSession?.externalMcpServers ?? []) {
-            yield* OpenCodeRuntime.runOpenCodeSdk("mcp.add.external", () =>
-              client.mcp.add({
-                name: server.name,
-                config: {
-                  type: "remote",
-                  url: server.url,
-                  headers: externalMcpHeadersRecord(server),
-                  oauth: false,
-                },
-              }),
-            );
-          }
         }
 
         const now = yield* DateTime.now;

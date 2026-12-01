@@ -1,4 +1,3 @@
-import { externalMcpHeadersRecord } from "@t3tools/provider-core/server/externalMcpServers";
 import { ProviderThreadContinuationSyncError } from "@t3tools/contracts";
 import {
   importClaudeNativeSessionToStore,
@@ -2983,12 +2982,6 @@ export function claudeMcpQueryOverrides(input: {
   return {
     allowedTools: Array.from(new Set([...(input.allowedTools ?? []), ...mcpAllowedTools])),
     mcpServers: {
-      ...Object.fromEntries(
-        (session.externalMcpServers ?? []).map((server) => [
-          server.name,
-          { type: "http" as const, url: server.url, headers: externalMcpHeadersRecord(server) },
-        ]),
-      ),
       ...claudeUserMcpServers(tools.servers),
       [CLAUDE_T3_MCP_SERVER]: {
         type: "http",

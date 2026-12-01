@@ -205,7 +205,16 @@ const mcpServerConfig = Effect.fn("EnvironmentToolkit.mcpServerConfig")(function
     enabled: server.enabled ?? true,
     transport:
       server.command === undefined
-        ? { type: "http" as const, url: server.url!, headers: variables, ...oauth }
+        ? {
+            type: "http" as const,
+            url: server.url!,
+            headers: variables,
+            ...oauth,
+            // Fork: set on the settings page, so an agent's edit of the server keeps it.
+            ...(transport?.type === "http" && transport.t3OAuth !== undefined
+              ? { t3OAuth: transport.t3OAuth }
+              : {}),
+          }
         : {
             type: "stdio" as const,
             command: server.command,

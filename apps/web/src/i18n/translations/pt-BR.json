@@ -8804,7 +8804,7 @@
   "4c8673b974aff74c": "Add MCP server",
   "92b0816bc3f5a25e": "Authentication",
   "ef42476be6da035a": "Sign in after saving. This environment keeps the sign-in, refreshes it, and passes the server to agents through T3 Code.",
-  "ab64a142d771e5c5": "Send fixed headers, such as an API key. Codex only receives a secret Authorization header.",
+  "8cb108ef0a2d74a6": "Send fixed headers, such as an API key.",
   "ec8396188280be23": "Registered automatically",
   "154aea4477a06c0c": "From the server",
   "11c3c7e43cd4a538": "Header name",
@@ -8816,14 +8816,6 @@
   "2f130a0cfd0a6c69": "Add server",
   "5aa071582e89f6d6": "A Streamable HTTP server whose tools agents on this environment get.",
   "093251c32394964b": "ID",
-  "978ca34fde6f5d70": [
-    "Display name ",
-    {
-      "t": "span",
-      "i": 1,
-      "c": "(optional)"
-    }
-  ],
   "dc634d8a4725cea7": "URL",
   "407515a8f5a29698": "Authentication",
   "ee189ac45fd00814": "Sign in with OAuth",
@@ -8851,7 +8843,6 @@
   "5528dc2da8d80128": "Secret",
   "c9ecf66bcd100d79": "Add header",
   "3d9a2f6b9c114039": "Provedores",
-  "1580df6fc83a2117": "Every provider, including ones added later",
   "447e40682c6497e0": [
     "Saving these changes signs out of ",
     {
@@ -11996,7 +11987,7 @@
   "bcace346d8b78ef9": "Enter a full URL, such as {example}.",
   "edc2228323c8ad7f": "Put credentials in a secret header, not the URL.",
   "aa36141bd01141ef": "Use HTTPS. Plain HTTP works only for localhost.",
-  "37a1bcdebe22e07a": "The ID starts with a letter and uses up to 64 letters, digits, - or _.",
+  "834d8f3b30355b53": "The ID starts with a lowercase letter and uses up to 48 lowercase letters, digits, - or _.",
   "a00add4b872fb4d9": "{id} is reserved for T3 Code's own server.",
   "69f48beb8236f62b": "A server named {id} already exists.",
   "dae6a189f4073faf": "The client ID is too long.",

@@ -3,11 +3,7 @@ import {
   squashAtomCommandFailure,
   type AtomCommandResult,
 } from "@t3tools/client-runtime/state/runtime";
-import type {
-  EnvironmentId,
-  ExternalMcpOAuthStatus,
-  ExternalMcpServerId,
-} from "@t3tools/contracts";
+import type { EnvironmentId, ExternalMcpOAuthStatus, McpServerName } from "@t3tools/contracts";
 import { isLoopbackHost } from "@t3tools/shared/preview";
 import { T, Var, msg, useGT } from "gt-react";
 import { CopyIcon } from "lucide-react";
@@ -43,7 +39,7 @@ export function useExternalMcpOAuth(environmentId: EnvironmentId, serverId: stri
   const [pending, setPending] = useState(false);
   const pendingRef = useRef(false);
   const gt = useGT();
-  const id = serverId as ExternalMcpServerId;
+  const id = serverId as McpServerName;
 
   async function run(command: () => Promise<AtomCommandResult<unknown, unknown>>) {
     if (pendingRef.current) return false;

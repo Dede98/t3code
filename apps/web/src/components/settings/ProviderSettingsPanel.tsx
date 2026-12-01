@@ -590,6 +590,8 @@ export function EnvironmentProviderSettings({
   const canAddProvider =
     !readOnly && managedPolicy?.limits?.providers?.allowedDrivers?.length !== 0;
   const canWriteSettings = useEnvironmentScope(environmentId, AuthSettingsWriteScope);
+  // An MCP server is something T3 runs for every agent, so it takes the scope providers do.
+  const canManageMcpServers = useEnvironmentScope(environmentId, AuthProvidersManageScope);
   const canRefreshProviders = useEnvironmentScope(environmentId, AuthOrchestrationReadScope);
   const updateSettings = useUpdateEnvironmentSettings(environmentId);
   const updateModelPreferences = useUpdateEnvironmentModelPreferences(environmentId);
@@ -1297,7 +1299,7 @@ export function EnvironmentProviderSettings({
         <CompactIdleThreadsRow />
       </SettingsSection>
 
-      <ExternalMcpServersSettings environmentId={environmentId} disabled={!canWriteSettings} />
+      <ExternalMcpServersSettings environmentId={environmentId} disabled={!canManageMcpServers} />
 
       {isAddInstanceDialogOpen && !readOnly ? (
         <AddProviderInstanceDialog

@@ -1,6 +1,5 @@
 import {
   DEFAULT_SERVER_SETTINGS,
-  ExternalMcpServerId,
   ProjectId,
   ProviderDriverKind,
   ProviderInstanceId,
@@ -904,24 +903,6 @@ describe("serverSettings helpers", () => {
         providerHealthRefreshInterval: Duration.minutes(4),
       },
     });
-  });
-
-  it("replaces the complete external MCP server map", () => {
-    const first = ExternalMcpServerId.make("first");
-    const second = ExternalMcpServerId.make("second");
-    const current = applyServerSettingsPatch(DEFAULT_SERVER_SETTINGS, {
-      externalMcpServers: {
-        [first]: { url: "https://first.example/mcp", headers: [], enabled: true },
-      },
-    });
-    const next = applyServerSettingsPatch(current, {
-      externalMcpServers: {
-        [second]: { url: "https://second.example/mcp", headers: [], enabled: true },
-      },
-    });
-
-    expect(next.externalMcpServers[first]).toBeUndefined();
-    expect(next.externalMcpServers[second]?.url).toBe("https://second.example/mcp");
   });
 });
 

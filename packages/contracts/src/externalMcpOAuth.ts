@@ -1,7 +1,7 @@
 import * as Schema from "effect/Schema";
 
 import { IsoDateTime, TrimmedNonEmptyString } from "./baseSchemas.ts";
-import { ExternalMcpServerId } from "./settings.ts";
+import { McpServerName } from "./agentTools.ts";
 
 export const ExternalMcpOAuthFlowId = TrimmedNonEmptyString.check(Schema.isMaxLength(128));
 
@@ -23,30 +23,30 @@ export const ExternalMcpOAuthStatus = Schema.Struct({
 export type ExternalMcpOAuthStatus = typeof ExternalMcpOAuthStatus.Type;
 
 /** Every OAuth server in settings, keyed by server id. */
-export const ExternalMcpOAuthStatuses = Schema.Record(ExternalMcpServerId, ExternalMcpOAuthStatus);
+export const ExternalMcpOAuthStatuses = Schema.Record(McpServerName, ExternalMcpOAuthStatus);
 export type ExternalMcpOAuthStatuses = typeof ExternalMcpOAuthStatuses.Type;
 
 export const ExternalMcpOAuthStartInput = Schema.Struct({
-  serverId: ExternalMcpServerId,
+  serverId: McpServerName,
   /** "server" listens on the server's loopback; only useful when the browser runs there too. */
   callbackMode: Schema.Literals(["server", "client"]),
 });
 export type ExternalMcpOAuthStartInput = typeof ExternalMcpOAuthStartInput.Type;
 
 export const ExternalMcpOAuthCompleteInput = Schema.Struct({
-  serverId: ExternalMcpServerId,
+  serverId: McpServerName,
   flowId: ExternalMcpOAuthFlowId,
   callbackUrl: Schema.String.check(Schema.isMaxLength(16_384)),
 });
 export type ExternalMcpOAuthCompleteInput = typeof ExternalMcpOAuthCompleteInput.Type;
 
 export const ExternalMcpOAuthCancelInput = Schema.Struct({
-  serverId: ExternalMcpServerId,
+  serverId: McpServerName,
   flowId: ExternalMcpOAuthFlowId,
 });
 export type ExternalMcpOAuthCancelInput = typeof ExternalMcpOAuthCancelInput.Type;
 
-export const ExternalMcpOAuthServerInput = Schema.Struct({ serverId: ExternalMcpServerId });
+export const ExternalMcpOAuthServerInput = Schema.Struct({ serverId: McpServerName });
 export type ExternalMcpOAuthServerInput = typeof ExternalMcpOAuthServerInput.Type;
 
 export class ExternalMcpOAuthError extends Schema.TaggedError<ExternalMcpOAuthError>()(

@@ -8806,7 +8806,7 @@
   "4c8673b974aff74c": "MCP-Server hinzufügen",
   "92b0816bc3f5a25e": "Authentifizierung",
   "ef42476be6da035a": "Melde dich nach dem Speichern an. Diese Umgebung behält die Anmeldung, erneuert sie und reicht den Server über T3 Code an Agenten weiter.",
-  "ab64a142d771e5c5": "Sende feste Header, etwa einen API-Schlüssel. Codex erhält nur einen geheimen Authorization-Header.",
+  "8cb108ef0a2d74a6": "Sende feste Header, etwa einen API-Schlüssel.",
   "ec8396188280be23": "Wird automatisch registriert",
   "154aea4477a06c0c": "Vom Server",
   "11c3c7e43cd4a538": "Header-Name",
@@ -8818,14 +8818,6 @@
   "2f130a0cfd0a6c69": "Server hinzufügen",
   "5aa071582e89f6d6": "Ein Streamable-HTTP-Server, dessen Tools die Agenten in dieser Umgebung bekommen.",
   "093251c32394964b": "ID",
-  "978ca34fde6f5d70": [
-    "Anzeigename ",
-    {
-      "t": "span",
-      "i": 1,
-      "c": "(optional)"
-    }
-  ],
   "dc634d8a4725cea7": "URL",
   "407515a8f5a29698": "Authentifizierung",
   "ee189ac45fd00814": "Mit OAuth anmelden",
@@ -8853,7 +8845,6 @@
   "5528dc2da8d80128": "Geheim",
   "c9ecf66bcd100d79": "Header hinzufügen",
   "3d9a2f6b9c114039": "Anbieter",
-  "1580df6fc83a2117": "Jeder Anbieter, auch später hinzugefügte",
   "447e40682c6497e0": [
     "Wenn du diese Änderungen speicherst, wirst du bei ",
     {
@@ -11998,7 +11989,7 @@
   "bcace346d8b78ef9": "Gib eine vollständige URL ein, etwa {example}.",
   "edc2228323c8ad7f": "Zugangsdaten gehören in einen geheimen Header, nicht in die URL.",
   "aa36141bd01141ef": "Verwende HTTPS. Unverschlüsseltes HTTP funktioniert nur für localhost.",
-  "37a1bcdebe22e07a": "Die ID beginnt mit einem Buchstaben und besteht aus bis zu 64 Buchstaben, Ziffern, - oder _.",
+  "834d8f3b30355b53": "Die ID beginnt mit einem Kleinbuchstaben und besteht aus bis zu 48 Kleinbuchstaben, Ziffern, - oder _.",
   "a00add4b872fb4d9": "{id} ist für den eigenen Server von T3 Code reserviert.",
   "69f48beb8236f62b": "Ein Server namens {id} existiert bereits.",
   "dae6a189f4073faf": "Die Client-ID ist zu lang.",

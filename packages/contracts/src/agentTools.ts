@@ -83,11 +83,23 @@ export const McpServerOAuth = Schema.Struct({
 });
 export type McpServerOAuth = typeof McpServerOAuth.Type;
 
+/**
+ * Fork: T3 Code signs in to the server itself and hands agents a proxy address, so the token
+ * never reaches an agent and every provider gets the server. Tokens are not kept here.
+ */
+export const McpServerT3OAuth = Schema.Struct({
+  scopes: Schema.optionalKey(Schema.Array(TrimmedNonEmptyString.check(Schema.isMaxLength(256)))),
+  /** For authorization servers without dynamic client registration. */
+  clientId: Schema.optionalKey(TrimmedNonEmptyString.check(Schema.isMaxLength(512))),
+});
+export type McpServerT3OAuth = typeof McpServerT3OAuth.Type;
+
 export const McpHttpTransport = Schema.Struct({
   type: Schema.Literal("http"),
   url: TrimmedNonEmptyString,
   headers: Schema.Array(McpServerVariable).pipe(Schema.withDecodingDefault(Effect.succeed([]))),
   oauth: Schema.optionalKey(McpServerOAuth),
+  t3OAuth: Schema.optionalKey(McpServerT3OAuth),
 });
 export type McpHttpTransport = typeof McpHttpTransport.Type;
 

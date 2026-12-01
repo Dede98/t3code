@@ -7,6 +7,7 @@ import {
 } from "../provider/ProviderInstanceRegistryHydration.ts";
 import { ProviderRegistrySessionLifecycle } from "../provider/ProviderRegistrySessionLifecycle.ts";
 import * as ProviderRegistryRebuildBarrier from "../provider/ProviderRegistryRebuildBarrier.ts";
+import * as ExternalMcpOAuth from "../mcp/ExternalMcpOAuth.ts";
 import * as NetAddress from "effect/net/NetAddress";
 import * as NodeCrypto from "@effect/platform-node/NodeCrypto";
 import * as NodeServices from "@effect/platform-node/NodeServices";
@@ -15,7 +16,7 @@ import { AgentScope } from "@t3tools/shared/AgentScope";
 import * as HostProcess from "@t3tools/shared/HostProcess";
 import {
   EnvironmentId,
-  ExternalMcpServerId,
+  McpServerName,
   MessageId,
   type ModelSelection,
   type OrchestrationV2AppThread,
@@ -752,6 +753,8 @@ function layerTest(input: {
     readonly resume: Deferred.Deferred<void>;
   };
   readonly serverSettingsLayer?: ReturnType<typeof ServerSettings.layerTest>;
+  /** MCP servers T3 Code holds a sign-in for. */
+  readonly signedInMcpServers?: ReadonlyArray<string>;
   readonly projectServiceLayer?: Layer.Layer<ProjectService.ProjectService>;
   readonly installationGateLayer?: Layer.Layer<ProviderInstallationGate.ProviderInstallationGate>;
 }) {
@@ -861,6 +864,13 @@ function layerTest(input: {
           layerTestStores,
           input.installationGateLayer ?? ProviderInstallationGate.layer,
           ...(input.serverSettingsLayer === undefined ? [] : [input.serverSettingsLayer]),
+          ...(input.signedInMcpServers === undefined
+            ? []
+            : [
+                Layer.mock(ExternalMcpOAuth.ExternalMcpOAuth)({
+                  connectedServerIds: Effect.succeed(new Set(input.signedInMcpServers)),
+                }),
+              ]),
           ...(input.projectServiceLayer === undefined ? [] : [input.projectServiceLayer]),
         ),
       ),
@@ -2942,13 +2952,22 @@ it.effect(
         assert.equal(captured?.threadId, threadId);
         assert.equal(captured?.providerInstanceId, modelSelection.instanceId);
         assert.equal(captured?.endpoint, "http://127.0.0.1:43123/mcp");
+        // A server T3 signs in to arrives as T3's proxy with this session's credential, and
+        // stays out until the sign-in exists; others arrive as written.
         assert.deepEqual(
-          captured?.externalMcpServers?.map((server) => server.name),
-          ["matching"],
-        );
-        assert.equal(
-          captured?.externalMcpServers?.[0]?.headers[0]?.value,
-          "Bearer external-secret",
+          captured?.tools?.servers.map((server) => [
+            server.name,
+            server.transport.type === "http" ? server.transport.url : null,
+            server.transport.type === "http" ? server.transport.headers[0]?.value : null,
+          ]),
+          [
+            ["headers", "https://external.example/mcp", "Bearer external-secret"],
+            [
+              "signed-in",
+              "http://127.0.0.1:43123/mcp-external/signed-in",
+              captured?.authorizationHeader,
+            ],
+          ],
         );
         const token = captured?.authorizationHeader.replace(/^Bearer\s+/, "");
         assert.isDefined(token);
@@ -2973,23 +2992,34 @@ it.effect(
             idleTimeoutMs: 1_000,
             mcpConfigs,
             serverSettingsLayer: ServerSettings.layerTest({
-              externalMcpServers: {
-                [ExternalMcpServerId.make("matching")]: {
+              mcpServers: {
+                [McpServerName.make("headers")]: {
                   enabled: true,
-                  url: "https://external.example/mcp",
-                  headers: [
-                    { name: "Authorization", value: "Bearer external-secret", sensitive: true },
-                  ],
-                  providerInstances: [modelSelection.instanceId],
+                  transport: {
+                    type: "http",
+                    url: "https://external.example/mcp",
+                    headers: [
+                      { name: "Authorization", value: "Bearer external-secret", sensitive: true },
+                    ],
+                  },
                 },
-                [ExternalMcpServerId.make("other")]: {
-                  enabled: true,
-                  url: "https://other.example/mcp",
-                  headers: [],
-                  providerInstances: [ProviderInstanceId.make("claudeAgent")],
-                },
+                ...Object.fromEntries(
+                  ["signed-in", "signed-out"].map((name) => [
+                    McpServerName.make(name),
+                    {
+                      enabled: true,
+                      transport: {
+                        type: "http" as const,
+                        url: `https://${name}.example/mcp`,
+                        headers: [{ name: "X-Team", value: "core", sensitive: false }],
+                        t3OAuth: {},
+                      },
+                    },
+                  ]),
+                ),
               },
             }),
+            signedInMcpServers: ["signed-in"],
           }),
         ),
       );
@@ -6944,9 +6974,10 @@ it.effect(
     }),
 );
 
-it.effect.each((["provider", "mcp"] as const).map((changedSetting) => ({ changedSetting })))(
-  "keeps compaction and unrelated sessions alive through $changedSetting registry changes until the terminal receipt",
-  ({ changedSetting }) =>
+// An MCP server edit reaches every instance, so only a provider's own change leaves others alone.
+it.effect(
+  "keeps compaction and unrelated sessions alive through provider registry changes until the terminal receipt",
+  () =>
     Effect.gen(function* () {
       const state = yield* Ref.make(emptyState);
       const unrelatedState = yield* Ref.make(emptyState);
@@ -7047,26 +7078,13 @@ it.effect.each((["provider", "mcp"] as const).map((changedSetting) => ({ changed
         const encoded = yield* encodeServerSettings(initial);
         const next = yield* decodeServerSettings({
           ...encoded,
-          ...(changedSetting === "provider"
-            ? {
-                providerInstances: {
-                  ...encoded.providerInstances,
-                  codex: {
-                    driver: "codex",
-                    config: { homePath: "/tmp/isolated-reconfigured-codex" },
-                  },
-                },
-              }
-            : {
-                externalMcpServers: {
-                  test: {
-                    enabled: true,
-                    url: "https://example.test/mcp",
-                    headers: [],
-                    providerInstances: [modelSelection.instanceId],
-                  },
-                },
-              }),
+          providerInstances: {
+            ...encoded.providerInstances,
+            codex: {
+              driver: "codex",
+              config: { homePath: "/tmp/isolated-reconfigured-codex" },
+            },
+          },
         });
         const desired = yield* Ref.make<DesiredProviderRegistrySettings>({
           version: 1,

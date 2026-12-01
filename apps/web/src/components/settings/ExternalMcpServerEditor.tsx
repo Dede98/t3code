@@ -1,4 +1,4 @@
-import type { ExternalMcpServerConfig, ServerProvider } from "@t3tools/contracts";
+import type { McpServerConfig } from "@t3tools/contracts";
 import { T, Var, useGT, useMessages } from "gt-react";
 import { PlusIcon, Trash2Icon } from "lucide-react";
 import { useState } from "react";
@@ -31,22 +31,16 @@ export function ExternalMcpServerEditor({
   server,
   initialDraft,
   takenIds,
-  providers,
   onSave,
   onClose,
 }: {
   /** Null adds a new server. */
   readonly serverId: string | null;
-  readonly server: ExternalMcpServerConfig | undefined;
+  readonly server: McpServerConfig | undefined;
   /** A draft whose save failed, opened again so nothing typed is lost. */
   readonly initialDraft?: ExternalMcpServerDraft | undefined;
   readonly takenIds: ReadonlySet<string>;
-  readonly providers: ReadonlyArray<ServerProvider>;
-  readonly onSave: (
-    id: string,
-    server: ExternalMcpServerConfig,
-    draft: ExternalMcpServerDraft,
-  ) => void;
+  readonly onSave: (id: string, server: McpServerConfig, draft: ExternalMcpServerDraft) => void;
   readonly onClose: () => void;
 }) {
   return (
@@ -63,7 +57,6 @@ export function ExternalMcpServerEditor({
           server={server}
           initialDraft={initialDraft}
           takenIds={takenIds}
-          providers={providers}
           onSave={onSave}
           onClose={onClose}
         />
@@ -77,7 +70,6 @@ function ExternalMcpServerForm({
   server,
   initialDraft,
   takenIds,
-  providers,
   onSave,
   onClose,
 }: Parameters<typeof ExternalMcpServerEditor>[0]) {
@@ -90,7 +82,7 @@ function ExternalMcpServerForm({
   const gt = useGT();
   const m = useMessages();
   const problem = validate(draft, takenIds, isNew, m);
-  const serverName = server?.displayName ?? serverId ?? "";
+  const serverName = serverId ?? "";
   const update = (patch: Partial<ExternalMcpServerDraft>) =>
     setDraft((current) => ({ ...current, ...patch }));
   const updateHeader = (key: number, patch: Partial<HeaderDraft>) =>
@@ -99,7 +91,6 @@ function ExternalMcpServerForm({
         header.key === key ? { ...header, ...patch } : header,
       ),
     });
-  const selectedInstances = draft.providerInstances;
 
   return (
     <form
@@ -110,7 +101,7 @@ function ExternalMcpServerForm({
           setShowErrors(true);
           return;
         }
-        onSave(isNew ? draft.id : serverId, toConfig(draft, server?.enabled ?? true), draft);
+        onSave(isNew ? draft.id : serverId, toConfig(draft, server), draft);
       }}
     >
       <DialogHeader>
@@ -123,33 +114,18 @@ function ExternalMcpServerForm({
       </DialogHeader>
       <DialogPanel>
         <div className="space-y-5 text-sm">
-          <div className="grid gap-3 sm:grid-cols-2">
-            <label className="block space-y-1.5">
-              <span>
-                <T>ID</T>
-              </span>
-              <Input
-                value={draft.id}
-                disabled={!isNew}
-                autoFocus={isNew}
-                placeholder="linear"
-                onChange={(event) => update({ id: event.target.value.trim() })}
-              />
-            </label>
-            <label className="block space-y-1.5">
-              <span>
-                <T>
-                  Display name <span className="text-muted-foreground">(optional)</span>
-                </T>
-              </span>
-              <Input
-                value={draft.displayName}
-                // oxlint-disable-next-line t3code/no-untranslated-copy -- a product name as the example
-                placeholder={draft.id || "Linear"}
-                onChange={(event) => update({ displayName: event.target.value })}
-              />
-            </label>
-          </div>
+          <label className="block space-y-1.5">
+            <span>
+              <T>ID</T>
+            </span>
+            <Input
+              value={draft.id}
+              disabled={!isNew}
+              autoFocus={isNew}
+              placeholder="linear"
+              onChange={(event) => update({ id: event.target.value.trim() })}
+            />
+          </label>
           <label className="block space-y-1.5">
             <span>
               <T>URL</T>
@@ -187,9 +163,7 @@ function ExternalMcpServerForm({
                 ? gt(
                     "Sign in after saving. This environment keeps the sign-in, refreshes it, and passes the server to agents through T3 Code.",
                   )
-                : gt(
-                    "Send fixed headers, such as an API key. Codex only receives a secret Authorization header.",
-                  )}
+                : gt("Send fixed headers, such as an API key.")}
             </p>
             {draft.auth === "oauth" ? (
               <details className="text-xs">
@@ -311,48 +285,6 @@ function ExternalMcpServerForm({
               <PlusIcon className="size-4" /> <T>Add header</T>
             </Button>
           </fieldset>
-
-          {providers.length > 0 ? (
-            <fieldset className="space-y-2">
-              <legend className="mb-1.5">
-                <T>Providers</T>
-              </legend>
-              <label className="flex items-center gap-2">
-                <Checkbox
-                  checked={selectedInstances === null}
-                  onCheckedChange={(checked) =>
-                    update({
-                      providerInstances: checked
-                        ? null
-                        : providers.map((provider) => provider.instanceId),
-                    })
-                  }
-                />
-                <T>Every provider, including ones added later</T>
-              </label>
-              {selectedInstances !== null ? (
-                <div className="grid gap-1.5 ps-6 sm:grid-cols-2">
-                  {providers.map((provider) => (
-                    <label key={provider.instanceId} className="flex items-center gap-2">
-                      <Checkbox
-                        checked={selectedInstances.includes(provider.instanceId)}
-                        onCheckedChange={(checked) =>
-                          update({
-                            providerInstances: checked
-                              ? [...selectedInstances, provider.instanceId]
-                              : selectedInstances.filter((id) => id !== provider.instanceId),
-                          })
-                        }
-                      />
-                      <span className="truncate">
-                        {provider.displayName ?? provider.instanceId}
-                      </span>
-                    </label>
-                  ))}
-                </div>
-              ) : null}
-            </fieldset>
-          ) : null}
 
           {endsSignIn(draft, server) ? (
             <p className="text-xs text-muted-foreground">

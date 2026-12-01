@@ -22,9 +22,9 @@ import {
   resolveProviderInstanceEnabled,
   ServerSettings,
   ServerSettingsPatch,
-  ExternalMcpServerId,
   withIdleCompaction,
 } from "./settings.ts";
+import { McpServerName } from "./agentTools.ts";
 
 const decodeClientSettings = Schema.decodeUnknownSync(ClientSettingsSchema);
 const decodeClaudeSettings = Schema.decodeUnknownSync(ClaudeSettings);
@@ -495,46 +495,27 @@ describe("ServerSettings.sourceControlWritingStyle", () => {
   });
 });
 
-describe("external MCP server settings", () => {
-  it("decodes secure endpoints and case-insensitively unique headers", () => {
-    const settings = decodeServerSettings({
-      externalMcpServers: {
-        assets: {
-          url: "https://asset.example/mcp",
-          headers: [{ name: "Authorization", value: "Bearer token", sensitive: true }],
+describe("MCP servers T3 Code signs in to", () => {
+  it("keeps the sign-in settings of an http server and none of its tokens", () => {
+    const { mcpServers } = decodeServerSettings({
+      mcpServers: {
+        linear: {
+          transport: {
+            type: "http",
+            url: "https://mcp.linear.app/mcp",
+            t3OAuth: { scopes: ["read"], clientId: "client" },
+          },
         },
+        plain: { transport: { type: "http", url: "https://plain.example/mcp" } },
       },
     });
-    expect(settings.externalMcpServers[ExternalMcpServerId.make("assets")]?.enabled).toBe(true);
-  });
-
-  it.each([
-    { "3t": { url: "https://example.com/mcp", headers: [] } },
-    {
-      duplicate: {
-        url: "https://example.com/mcp",
-        headers: [
-          { name: "Authorization", value: "a", sensitive: true },
-          { name: "authorization", value: "b", sensitive: true },
-        ],
-      },
-    },
-    { insecure: { url: "http://example.com/mcp", headers: [] } },
-    { credentials: { url: "https://user:password@example.com/mcp", headers: [] } },
-    { "t3-code": { url: "https://example.com/mcp", headers: [] } },
-  ])("rejects invalid external MCP configuration", (externalMcpServers) => {
-    expect(() => decodeServerSettings({ externalMcpServers })).toThrow();
-  });
-
-  it("accepts loopback HTTP and an explicit empty allowlist", () => {
-    const settings = decodeServerSettings({
-      externalMcpServers: {
-        local: { url: "http://127.0.0.1:3000/mcp", headers: [], providerInstances: [] },
-      },
+    expect(mcpServers[McpServerName.make("linear")]?.transport).toEqual({
+      type: "http",
+      url: "https://mcp.linear.app/mcp",
+      headers: [],
+      t3OAuth: { scopes: ["read"], clientId: "client" },
     });
-    expect(
-      settings.externalMcpServers[ExternalMcpServerId.make("local")]?.providerInstances,
-    ).toEqual([]);
+    expect(mcpServers[McpServerName.make("plain")]?.transport).not.toHaveProperty("t3OAuth");
   });
 });
 

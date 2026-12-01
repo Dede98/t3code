@@ -1,4 +1,3 @@
-import { externalMcpHeadersRecord } from "@t3tools/provider-core/server/externalMcpServers";
 import type {
   AgentMessage,
   AgentOptions,
@@ -227,12 +226,6 @@ export function cursorMcpServers(
   }
   const servers = session.tools?.servers ?? [];
   return {
-    ...Object.fromEntries(
-      (session.externalMcpServers ?? []).map((server) => [
-        server.name,
-        { type: "http" as const, url: server.url, headers: externalMcpHeadersRecord(server) },
-      ]),
-    ),
     ...Object.fromEntries(
       servers.map((server): [string, McpServerConfig] => [
         server.name,

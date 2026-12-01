@@ -186,26 +186,37 @@ effectIt.effect(
 );
 
 it.each([false, true])(
-  "rebuilds only MCP-selected instances without embedding secrets (explicit empty config: %s)",
+  "rebuilds instances on an MCP server edit or sign-in without embedding secrets (explicit empty config: %s)",
   (explicit) => {
     const settings = (token: string) =>
       decodeServerSettings({
         ...(explicit
           ? { providerInstances: { [ProviderInstanceId.make("codex")]: { driver: "codex" } } }
           : {}),
-        externalMcpServers: {
+        mcpServers: {
           remote: {
-            enabled: true,
-            url: "https://remote.example/mcp",
-            providerInstances: ["codex"],
-            headers: [{ name: "Authorization", value: token, sensitive: true }],
+            transport: {
+              type: "http",
+              url: "https://remote.example/mcp",
+              headers: [{ name: "Authorization", value: token, sensitive: true }],
+              t3OAuth: {},
+            },
           },
         },
       });
     const before = deriveProviderInstanceConfigMap(settings("before-secret"));
     const after = deriveProviderInstanceConfigMap(settings("after-secret"));
-    expect([...providerInstanceIdsRequiringSettle(before, after)]).toEqual(["codex"]);
+    expect([...providerInstanceIdsRequiringSettle(before, after)]).toContain("codex");
     expect(JSON.stringify(after)).not.toContain("after-secret");
+    const signedIn = deriveProviderInstanceConfigMap(settings("after-secret"), new Set(["remote"]));
+    expect([...providerInstanceIdsRequiringSettle(after, signedIn)]).toContain("codex");
+    // The same servers and sign-ins leave every instance alone.
+    expect([
+      ...providerInstanceIdsRequiringSettle(
+        after,
+        deriveProviderInstanceConfigMap(settings("after-secret")),
+      ),
+    ]).toEqual([]);
   },
 );
 

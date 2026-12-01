@@ -9442,7 +9442,7 @@
   "4c8673b974aff74c": "Dodaj serwer MCP",
   "92b0816bc3f5a25e": "Uwierzytelnianie",
   "ef42476be6da035a": "Zaloguj się po zapisaniu. To środowisko przechowuje logowanie, odświeża je i przekazuje serwer agentom przez T3 Code.",
-  "ab64a142d771e5c5": "Wysyłaj stałe nagłówki, na przykład klucz API. Codex otrzymuje tylko tajny nagłówek Authorization.",
+  "8cb108ef0a2d74a6": "Wysyłaj stałe nagłówki, na przykład klucz API.",
   "ec8396188280be23": "Zarejestrowano automatycznie",
   "154aea4477a06c0c": "Z serwera",
   "11c3c7e43cd4a538": "Nazwa nagłówka",
@@ -9454,14 +9454,6 @@
   "2f130a0cfd0a6c69": "Dodaj serwer",
   "5aa071582e89f6d6": "Serwer Streamable HTTP, którego narzędzia otrzymują agenci w tym środowisku.",
   "093251c32394964b": "ID",
-  "978ca34fde6f5d70": [
-    "Nazwa wyświetlana ",
-    {
-      "t": "span",
-      "i": 1,
-      "c": "(opcjonalnie)"
-    }
-  ],
   "dc634d8a4725cea7": "URL",
   "407515a8f5a29698": "Uwierzytelnianie",
   "ee189ac45fd00814": "Zaloguj się przez OAuth",
@@ -11954,7 +11946,7 @@
   "bcace346d8b78ef9": "Wpisz pełny adres URL, na przykład {example}.",
   "edc2228323c8ad7f": "Umieść poświadczenia w tajnym nagłówku, nie w adresie URL.",
   "aa36141bd01141ef": "Użyj HTTPS. Zwykły HTTP działa tylko dla localhost.",
-  "37a1bcdebe22e07a": "ID zaczyna się od litery i ma do 64 liter, cyfr, znaków - lub _.",
+  "834d8f3b30355b53": "ID zaczyna się od małej litery i ma do 48 małych liter, cyfr, znaków - lub _.",
   "a00add4b872fb4d9": "{id} jest zarezerwowane dla własnego serwera T3 Code.",
   "69f48beb8236f62b": "Serwer o nazwie {id} już istnieje.",
   "dae6a189f4073faf": "ID klienta jest za długie.",
@@ -12411,7 +12403,6 @@
   "0576c87870fb6389": "Aktualizuj",
   "948185631ef288e6": "{count, plural, one {{count} działający} few {{count} działające} many {{count} działających} other {{count} działających}}",
   "3d9a2f6b9c114039": "Dostawcy",
-  "1580df6fc83a2117": "Każdy dostawca, także dodani później",
   "447e40682c6497e0": [
     "Zapisanie tych zmian wyloguje z ",
     {

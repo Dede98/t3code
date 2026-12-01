@@ -5,6 +5,7 @@
 import * as Clock from "effect/Clock";
 import * as Duration from "effect/Duration";
 import * as Effect from "effect/Effect";
+import * as Base64Url from "effect/encoding/Base64Url";
 import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
 import * as HttpClient from "effect/http/HttpClient";
@@ -12,6 +13,10 @@ import * as HttpClientRequest from "effect/http/HttpClientRequest";
 import * as HttpClientResponse from "effect/http/HttpClientResponse";
 
 const REQUEST_TIMEOUT = Duration.seconds(20);
+
+/** Where a server's registration and token are kept in the secret store. */
+export const oauthSecretName = (serverId: string) =>
+  `mcp-oauth-${Base64Url.encode(new TextEncoder().encode(serverId))}`;
 
 export class ExternalMcpOAuthClientError extends Schema.TaggedError<ExternalMcpOAuthClientError>()(
   "ExternalMcpOAuthClientError",
@@ -29,7 +34,7 @@ const isLoopbackHost = (hostname: string) =>
   hostname === "localhost" || hostname === "127.0.0.1" || hostname === "[::1]";
 
 /**
- * Same rule as MCP URLs in settings: HTTPS, or HTTP on loopback. A remote server's metadata
+ * Where a token may travel: HTTPS, or HTTP on loopback. A remote server's metadata
  * may not point at loopback, or it could steer this machine's requests to local services.
  */
 export function isSecureEndpoint(value: string, allowLoopback = true): boolean {

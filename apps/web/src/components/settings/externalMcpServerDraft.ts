@@ -1,13 +1,10 @@
-import type {
-  ExternalMcpHeader,
-  ExternalMcpServerConfig,
-  ProviderInstanceId,
-} from "@t3tools/contracts";
+import type { McpServerConfig, McpServerVariable } from "@t3tools/contracts";
 import { msg } from "gt-react";
 
 import { m, type MessageResolver } from "../../i18n/messages";
 
-const SERVER_ID_PATTERN = /^[a-zA-Z][a-zA-Z0-9_-]{0,63}$/;
+const SERVER_ID_PATTERN = /^[a-z][a-z0-9_-]{0,47}$/;
+const RESERVED_SERVER_IDS = ["t3-code", "t3-code-direct"];
 const HEADER_NAME_PATTERN = /^[!#$%&'*+.^_`|~0-9A-Za-z-]+$/;
 
 export interface HeaderDraft {
@@ -21,51 +18,44 @@ export interface HeaderDraft {
 
 export interface ExternalMcpServerDraft {
   readonly id: string;
-  readonly displayName: string;
   readonly url: string;
   readonly auth: "headers" | "oauth";
   readonly clientId: string;
   readonly scopes: string;
   readonly headers: ReadonlyArray<HeaderDraft>;
-  /** Null attaches the server to every provider instance. */
-  readonly providerInstances: ReadonlyArray<ProviderInstanceId> | null;
 }
 
-export function toDraft(
-  id: string,
-  server: ExternalMcpServerConfig | undefined,
-): ExternalMcpServerDraft {
-  const oauth = server?.auth?.type === "oauth" ? server.auth : undefined;
+/** The dialog edits servers reached over HTTP; one started by a command has no draft. */
+export const httpTransport = (server: McpServerConfig | undefined) =>
+  server?.transport.type === "http" ? server.transport : undefined;
+
+export function toDraft(id: string, server: McpServerConfig | undefined): ExternalMcpServerDraft {
+  const transport = httpTransport(server);
+  const oauth = transport?.t3OAuth;
   return {
     id,
-    displayName: server?.displayName ?? "",
-    url: server?.url ?? "",
+    url: transport?.url ?? "",
     // Most hosted MCP servers sign in with OAuth.
     auth: oauth || server === undefined ? "oauth" : "headers",
     clientId: oauth?.clientId ?? "",
     scopes: oauth?.scopes?.join(" ") ?? "",
-    headers: (server?.headers ?? []).map((header, key) => ({
+    headers: (transport?.headers ?? []).map((header, key) => ({
       key,
       name: header.name,
       value: header.valueRedacted ? "" : header.value,
       sensitive: header.sensitive,
       storedSecretName: header.valueRedacted ? header.name : null,
     })),
-    providerInstances: server?.providerInstances ?? null,
   };
 }
 
-/** The server keys stored secrets by lowercased name and keeps one only while it stays secret. */
+/** A stored secret stays with its header, renamed or not, only while the header stays secret. */
 export function keepsStoredSecret(header: HeaderDraft): boolean {
-  return (
-    header.storedSecretName !== null &&
-    header.sensitive &&
-    !header.value &&
-    header.storedSecretName.toLowerCase() === header.name.trim().toLowerCase()
-  );
+  return header.storedSecretName !== null && header.sensitive && !header.value;
 }
 
-function urlProblem(value: string, resolve: MessageResolver): string | null {
+/** A server T3 Code signs in to needs HTTPS, as the server requires; other URLs are the user's call. */
+function urlProblem(value: string, signsIn: boolean, resolve: MessageResolver): string | null {
   if (!value) return resolve(msg("Enter the server's URL."));
   if (!URL.canParse(value)) {
     return resolve(
@@ -77,13 +67,15 @@ function urlProblem(value: string, resolve: MessageResolver): string | null {
     return resolve(msg("Put credentials in a secret header, not the URL."));
   }
   const loopback = ["localhost", "127.0.0.1", "[::1]"].includes(url.hostname);
-  if (url.protocol === "https:" || (url.protocol === "http:" && loopback)) return null;
+  if (url.protocol === "https:" || (url.protocol === "http:" && (loopback || !signsIn))) {
+    return null;
+  }
   return resolve(msg("Use HTTPS. Plain HTTP works only for localhost."));
 }
 
 const scopeList = (scopes: string) => scopes.split(/[\s,]+/u).filter(Boolean);
 
-/** Mirrors the settings contract, so a save the server would refuse never leaves the dialog. */
+/** Catches what the server would refuse or quietly not use, before the save leaves the dialog. */
 export function validate(
   draft: ExternalMcpServerDraft,
   takenIds: ReadonlySet<string>,
@@ -92,16 +84,20 @@ export function validate(
 ): string | null {
   if (isNew) {
     if (!SERVER_ID_PATTERN.test(draft.id)) {
-      return resolve(msg("The ID starts with a letter and uses up to 64 letters, digits, - or _."));
+      return resolve(
+        msg(
+          "The ID starts with a lowercase letter and uses up to 48 lowercase letters, digits, - or _.",
+        ),
+      );
     }
-    if (draft.id === "t3-code") {
-      return resolve(msg("{id} is reserved for T3 Code's own server.", { id: "t3-code" }));
+    if (RESERVED_SERVER_IDS.includes(draft.id)) {
+      return resolve(msg("{id} is reserved for T3 Code's own server.", { id: draft.id }));
     }
     if (takenIds.has(draft.id)) {
       return resolve(msg("A server named {id} already exists.", { id: draft.id }));
     }
   }
-  const problem = urlProblem(draft.url.trim(), resolve);
+  const problem = urlProblem(draft.url.trim(), draft.auth === "oauth", resolve);
   if (problem) return problem;
   if (draft.auth === "oauth") {
     if (draft.clientId.trim().length > 512) return resolve(msg("The client ID is too long."));
@@ -131,40 +127,58 @@ export function validate(
   return null;
 }
 
-export function toConfig(draft: ExternalMcpServerDraft, enabled: boolean): ExternalMcpServerConfig {
+/** `server` is the entry being edited: what the dialog does not show carries over from it. */
+export function toConfig(
+  draft: ExternalMcpServerDraft,
+  server: McpServerConfig | undefined,
+): McpServerConfig {
   const scopes = scopeList(draft.scopes);
+  const previous = httpTransport(server);
   return {
-    url: draft.url.trim(),
-    enabled,
-    ...(draft.displayName.trim() ? { displayName: draft.displayName.trim() } : {}),
-    headers: draft.headers.map((header): ExternalMcpHeader => {
-      const name = header.name.trim();
-      return keepsStoredSecret(header)
-        ? { name, value: "", sensitive: true, valueRedacted: true }
-        : { name, value: header.value, sensitive: header.sensitive };
-    }),
-    ...(draft.providerInstances === null ? {} : { providerInstances: draft.providerInstances }),
-    ...(draft.auth === "oauth"
-      ? {
-          auth: {
-            type: "oauth" as const,
-            ...(draft.clientId.trim() ? { clientId: draft.clientId.trim() } : {}),
-            ...(scopes.length > 0 ? { scopes } : {}),
-          },
+    enabled: server?.enabled ?? true,
+    transport: {
+      type: "http",
+      url: draft.url.trim(),
+      headers: draft.headers.map((header): McpServerVariable => {
+        const name = header.name.trim();
+        if (!keepsStoredSecret(header) || header.storedSecretName === null) {
+          return { name, value: header.value, sensitive: header.sensitive };
         }
-      : {}),
+        return {
+          name,
+          value: "",
+          sensitive: true,
+          valueRedacted: true,
+          // The server keys a secret by header name, so a renamed header says where its secret is.
+          ...(header.storedSecretName === name
+            ? {}
+            : { storedAs: { server: draft.id, variable: header.storedSecretName } }),
+        };
+      }),
+      // A client registered for agents that sign in themselves, written outside this dialog.
+      ...(previous?.oauth === undefined ? {} : { oauth: previous.oauth }),
+      ...(draft.auth === "oauth"
+        ? {
+            t3OAuth: {
+              ...(draft.clientId.trim() ? { clientId: draft.clientId.trim() } : {}),
+              ...(scopes.length > 0 ? { scopes } : {}),
+            },
+          }
+        : {}),
+    },
   };
 }
 
 /** Saving these changes ends the sign-in the server holds. */
 export function endsSignIn(
   draft: ExternalMcpServerDraft,
-  server: ExternalMcpServerConfig | undefined,
+  server: McpServerConfig | undefined,
 ): boolean {
-  if (server?.auth?.type !== "oauth") return false;
+  const previous = httpTransport(server);
+  if (previous?.t3OAuth === undefined) return false;
   return (
     draft.auth !== "oauth" ||
-    draft.url.trim() !== server.url ||
-    (draft.clientId.trim() || undefined) !== server.auth.clientId
+    draft.url.trim() !== previous.url ||
+    (draft.clientId.trim() || undefined) !== previous.t3OAuth.clientId
   );
 }

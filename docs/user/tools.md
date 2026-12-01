@@ -1,7 +1,8 @@
 # MCP servers and skills
 
 T3 Code can add MCP servers to the agent sessions on an environment and hide skills from its
-agents. There's no settings page for this yet. Ask an agent to add a server: it asks you for any key
+agents. On web and desktop, [External MCP servers](./external-mcp-servers.md) in Settings lists
+the servers. You can also ask an agent to add a server: it asks you for any key
 in a private card, and T3 Code keeps the key in its secret store, never in settings.json. You can also edit
 the environment's `<t3-home>/userdata/settings.json` (`~/.t3/userdata/settings.json` by default)
 yourself. T3 Code reads the file as soon as it's saved. Agent sessions get the change when they

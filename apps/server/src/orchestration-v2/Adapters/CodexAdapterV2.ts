@@ -1,4 +1,3 @@
-import { externalMcpHeadersRecord } from "@t3tools/provider-core/server/externalMcpServers";
 import { pipe } from "effect/Function";
 import * as DocumentText from "../../provider/DocumentText.ts";
 import { brokenRuntimeError } from "../../provider/providerCompatibility.ts";
@@ -1788,12 +1787,6 @@ function codexThreadRuntimeParams(input: {
       ...(t3Server === undefined
         ? {}
         : {
-            ...Object.fromEntries(
-              (mcpSession?.externalMcpServers ?? []).map((server) => [
-                `mcp_servers.${server.name}`,
-                { url: server.url, http_headers: externalMcpHeadersRecord(server) },
-              ]),
-            ),
             // Override only T3's servers so launch-argument MCP servers survive;
             // the user's servers go in the same way, one key each.
             ...codexUserMcpServers(tools.servers),

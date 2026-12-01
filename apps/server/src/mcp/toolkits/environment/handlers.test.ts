@@ -7,6 +7,7 @@ import {
   ProjectId,
   ProviderInstanceId,
   SecretRef,
+  type ServerSettings,
   type ServerSettingsPatch,
   ThreadId,
   type OrchestrationV2ThreadShell,
@@ -242,6 +243,51 @@ it.effect("t3_mcp_server_update saves a secretRef as a secret and never shows it
                   ...DEFAULT_SERVER_SETTINGS,
                   mcpServers: { linear: patch.mcpServers!.linear! },
                 };
+              }),
+          }),
+        ),
+      ),
+    ),
+  );
+});
+
+it.effect("t3_mcp_server_update keeps the sign-in T3 Code runs for a server it edits", () => {
+  let saved: ServerSettingsPatch | undefined;
+  const linear = (transport: object): ServerSettings => ({
+    ...DEFAULT_SERVER_SETTINGS,
+    mcpServers: {
+      linear: { enabled: true, transport: { type: "http", headers: [], ...transport } },
+    } as unknown as ServerSettings["mcpServers"],
+  });
+  return Effect.gen(function* () {
+    const toolkit = yield* EnvironmentToolkit;
+    yield* toolkit
+      .handle("t3_mcp_server_update", {
+        name: "linear",
+        server: { url: "https://mcp.linear.app/mcp", headers: { "X-Team": "core" } },
+      })
+      .pipe(Stream.unwrap, Stream.runCollect);
+
+    expect(saved?.mcpServers?.linear?.transport).toEqual({
+      type: "http",
+      url: "https://mcp.linear.app/mcp",
+      headers: [{ name: "X-Team", value: "core", sensitive: false }],
+      t3OAuth: { scopes: ["read"] },
+    });
+  }).pipe(
+    Effect.provide(
+      McpToolAccess.HandlersLayer.layer(EnvironmentHandlers.layer).pipe(
+        Layer.provideMerge(
+          layerEnvironment({
+            getThreadShell: () => Effect.succeed(liveThreadShell(threadId)),
+            settings: linear({
+              url: "https://mcp.linear.app/mcp",
+              t3OAuth: { scopes: ["read"] },
+            }),
+            updateSettings: (patch) =>
+              Effect.sync(() => {
+                saved = patch;
+                return linear(patch.mcpServers!.linear!.transport);
               }),
           }),
         ),

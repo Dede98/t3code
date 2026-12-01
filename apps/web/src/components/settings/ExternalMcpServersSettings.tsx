@@ -1,9 +1,9 @@
-import { useAtomValue } from "@effect/atom-react";
-import type {
-  EnvironmentId,
-  ExternalMcpOAuthStatus,
-  ExternalMcpServerConfig,
-  ExternalMcpServerId,
+import {
+  mcpServerTransportSummary,
+  type EnvironmentId,
+  type ExternalMcpOAuthStatus,
+  type McpServerConfig,
+  type McpServerName,
 } from "@t3tools/contracts";
 import { T, useGT } from "gt-react";
 import { EllipsisIcon, PlusIcon } from "lucide-react";
@@ -13,7 +13,7 @@ import { useEnvironmentSettings, useUpdateEnvironmentSettings } from "~/hooks/us
 import { cn } from "~/lib/utils";
 import { ensureLocalApi } from "~/localApi";
 import { useEnvironmentQuery } from "~/state/query";
-import { providersIgnoringCheckedAtAtom, serverEnvironment } from "~/state/server";
+import { serverEnvironment } from "~/state/server";
 
 import { Badge } from "../ui/badge";
 import { Button } from "../ui/button";
@@ -25,7 +25,7 @@ import {
   useExternalMcpOAuth,
 } from "./ExternalMcpOAuthControls";
 import { ExternalMcpServerEditor } from "./ExternalMcpServerEditor";
-import type { ExternalMcpServerDraft } from "./externalMcpServerDraft";
+import { httpTransport, type ExternalMcpServerDraft } from "./externalMcpServerDraft";
 import { SettingsSection } from "./settingsLayout";
 import { useSearchableSetting } from "./settingsSearch";
 
@@ -38,10 +38,11 @@ export function ExternalMcpServersSettings({
 }) {
   const searchableSetting = useSearchableSetting();
   const settings = useEnvironmentSettings(environmentId);
-  const servers = settings.externalMcpServers;
+  const servers = settings.mcpServers;
   const updateSettings = useUpdateEnvironmentSettings(environmentId);
-  const providers = useAtomValue(providersIgnoringCheckedAtAtom(environmentId));
-  const hasOAuthServer = Object.values(servers).some((server) => server.auth?.type === "oauth");
+  const hasOAuthServer = Object.values(servers).some(
+    (server) => httpTransport(server)?.t3OAuth !== undefined,
+  );
   const oauthStatuses = useEnvironmentQuery(
     hasOAuthServer
       ? serverEnvironment.externalMcpOAuthStatuses({ environmentId, input: {} })
@@ -49,23 +50,16 @@ export function ExternalMcpServersSettings({
   ).data;
   // Null id adds a server.
   const [editing, setEditing] = useState<{
-    readonly id: ExternalMcpServerId | null;
+    readonly id: McpServerName | null;
     readonly draft?: ExternalMcpServerDraft;
   } | null>(null);
 
-  const replaceServer = (
-    id: ExternalMcpServerId,
-    next: ExternalMcpServerConfig | null,
-    onFailed?: () => void,
-  ) => {
-    const updated = { ...servers };
-    if (next) updated[id] = next;
-    else delete updated[id];
-    updateSettings({ externalMcpServers: updated }, onFailed ? { onFailed } : undefined);
-  };
+  // One server per write, so an edit made elsewhere meanwhile, by an agent say, survives.
+  const replaceServer = (id: McpServerName, next: McpServerConfig | null, onFailed?: () => void) =>
+    updateSettings({ mcpServers: { [id]: next } }, onFailed ? { onFailed } : undefined);
 
-  // Settings keys are decoded server ids.
-  const entries = Object.entries(servers) as Array<[ExternalMcpServerId, ExternalMcpServerConfig]>;
+  // Settings keys are decoded server names.
+  const entries = Object.entries(servers) as Array<[McpServerName, McpServerConfig]>;
 
   return (
     <SettingsSection
@@ -117,10 +111,9 @@ export function ExternalMcpServersSettings({
           server={editing.id === null ? undefined : servers[editing.id]}
           initialDraft={editing.draft}
           takenIds={new Set(Object.keys(servers))}
-          providers={providers}
           onSave={(id, next, draft) => {
             const reopen = { id: editing.id, draft };
-            replaceServer(id as ExternalMcpServerId, next, () => setEditing(reopen));
+            replaceServer(id as McpServerName, next, () => setEditing(reopen));
             setEditing(null);
           }}
           onClose={() => setEditing(null)}
@@ -140,15 +133,17 @@ function ExternalMcpServerRow({
 }: {
   readonly environmentId: EnvironmentId;
   readonly id: string;
-  readonly server: ExternalMcpServerConfig;
+  readonly server: McpServerConfig;
   readonly status: ExternalMcpOAuthStatus | undefined;
   readonly onEdit: () => void;
-  readonly onChange: (next: ExternalMcpServerConfig | null) => void;
+  readonly onChange: (next: McpServerConfig | null) => void;
 }) {
   const gt = useGT();
-  const oauth = server.auth?.type === "oauth";
+  // A server a command starts is listed and switched here; an agent or settings.json edits it.
+  const http = httpTransport(server);
+  const oauth = http?.t3OAuth !== undefined;
   const actions = useExternalMcpOAuth(environmentId, id);
-  const name = server.displayName ?? id;
+  const name = id;
   const connected = status?.state === "connected";
   const flow = status?.flow ?? null;
 
@@ -168,16 +163,24 @@ function ExternalMcpServerRow({
         <div className="min-w-0 flex-1">
           <div className="flex min-w-0 items-center gap-1.5">
             <p className="truncate text-sm font-medium">{name}</p>
-            <Badge size="sm" variant="outline">
-              {oauth ? gt("OAuth") : server.headers.length > 0 ? gt("Headers") : gt("No auth")}
-            </Badge>
+            {http ? (
+              <Badge size="sm" variant="outline">
+                {oauth || http.oauth
+                  ? gt("OAuth")
+                  : http.headers.length > 0
+                    ? gt("Headers")
+                    : gt("No auth")}
+              </Badge>
+            ) : null}
             {!server.enabled ? (
               <Badge size="sm" variant="secondary">
                 <T>Off</T>
               </Badge>
             ) : null}
           </div>
-          <p className="truncate text-xs text-muted-foreground">{server.url}</p>
+          <p className="truncate text-xs text-muted-foreground">
+            {mcpServerTransportSummary(server.transport)}
+          </p>
           {oauth ? <ExternalMcpOAuthStatusLine status={status} error={actions.error} /> : null}
         </div>
         <div className="flex shrink-0 items-center gap-1.5">
@@ -210,9 +213,11 @@ function ExternalMcpServerRow({
               <EllipsisIcon className="size-4" />
             </MenuTrigger>
             <MenuPopup align="end">
-              <MenuItem onClick={onEdit}>
-                <T>Edit…</T>
-              </MenuItem>
+              {http ? (
+                <MenuItem onClick={onEdit}>
+                  <T>Edit…</T>
+                </MenuItem>
+              ) : null}
               {oauth && connected ? (
                 <MenuItem onClick={() => void actions.signIn()}>
                   <T>Sign in again</T>
@@ -223,7 +228,7 @@ function ExternalMcpServerRow({
                   <T>Sign out</T>
                 </MenuItem>
               ) : null}
-              <MenuSeparator />
+              {http ? <MenuSeparator /> : null}
               <MenuItem variant="destructive" onClick={() => void remove()}>
                 <T>Remove</T>
               </MenuItem>
