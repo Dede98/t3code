@@ -64,7 +64,7 @@ function resolveRecentThread(entry: RecentThread, resolve: MessageResolver = m) 
     environment:
       environment.profile._tag === "Some"
         ? environment.profile.value.label
-        : resolve(msg("Local", { $context: "the environment on this machine" })),
+        : resolve(msg({ context: "the environment on this machine" })`Local`),
   };
 }
 
@@ -151,7 +151,7 @@ export function RecentThreadSwitcher() {
       ? navigate({ to: "/draft/$draftId", params: buildDraftThreadRouteParams(target.draftId) })
       : navigate({ to: "/$environmentId/$threadId", params: buildThreadRouteParams(target.ref) });
     void navigation.catch(() => {
-      toastManager.add({ type: "error", title: gt("Could not open the selected thread") });
+      toastManager.add({ type: "error", title: gt`Could not open the selected thread` });
     });
   });
 
@@ -284,7 +284,7 @@ export function RecentThreadSwitcher() {
         <div
           ref={listRef}
           role="listbox"
-          aria-label={gt("Recent threads")}
+          aria-label={gt`Recent threads`}
           aria-activedescendant={session ? `recent-thread-${session.index}` : undefined}
           tabIndex={0}
           className="max-h-80 overflow-y-auto px-2 pb-2 outline-none"
@@ -302,7 +302,7 @@ export function RecentThreadSwitcher() {
                 onClick={() => commit(entry)}
               >
                 <div className="truncate text-sm font-medium">
-                  {target?.title ?? gt("Thread unavailable")}
+                  {target?.title ?? gt`Thread unavailable`}
                 </div>
                 <div className="truncate text-xs text-muted-foreground">
                   {target ? `${target.project} · ${target.environment}` : ""}

@@ -58,9 +58,7 @@ export function keepsStoredSecret(header: HeaderDraft): boolean {
 function urlProblem(value: string, signsIn: boolean, resolve: MessageResolver): string | null {
   if (!value) return resolve(msg("Enter the server's URL."));
   if (!URL.canParse(value)) {
-    return resolve(
-      msg("Enter a full URL, such as {example}.", { example: "https://example.com/mcp" }),
-    );
+    return resolve(msg`Enter a full URL, such as ${{ example: "https://example.com/mcp" }}.`);
   }
   const url = new URL(value);
   if (url.username || url.password) {
@@ -91,10 +89,10 @@ export function validate(
       );
     }
     if (RESERVED_SERVER_IDS.includes(draft.id)) {
-      return resolve(msg("{id} is reserved for T3 Code's own server.", { id: draft.id }));
+      return resolve(msg`${{ id: draft.id }} is reserved for T3 Code's own server.`);
     }
     if (takenIds.has(draft.id)) {
-      return resolve(msg("A server named {id} already exists.", { id: draft.id }));
+      return resolve(msg`A server named ${{ id: draft.id }} already exists.`);
     }
   }
   const problem = urlProblem(draft.url.trim(), draft.auth === "oauth", resolve);
@@ -110,18 +108,18 @@ export function validate(
     const name = header.name.trim();
     if (!HEADER_NAME_PATTERN.test(name) || name.length > 128) {
       return name
-        ? resolve(msg('"{name}" is not a header name.', { name }))
+        ? resolve(msg`"${{ name }}" is not a header name.`)
         : resolve(msg('"(empty)" is not a header name.'));
     }
     if (names.has(name.toLowerCase())) {
-      return resolve(msg("The {name} header is listed twice.", { name }));
+      return resolve(msg`The ${{ name }} header is listed twice.`);
     }
     names.add(name.toLowerCase());
     if (draft.auth === "oauth" && name.toLowerCase() === "authorization") {
       return resolve(msg("With OAuth, sign-in provides the Authorization header. Remove it."));
     }
     if (header.storedSecretName !== null && !keepsStoredSecret(header) && !header.value) {
-      return resolve(msg("Enter the value of {name} again, or remove the header.", { name }));
+      return resolve(msg`Enter the value of ${{ name }} again, or remove the header.`);
     }
   }
   return null;

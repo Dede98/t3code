@@ -87,6 +87,9 @@ const forkLedgerAfterFoundation: ReadonlyArray<readonly [number, string]> = [
   [121, "PeerLinkReachabilityErrors"],
   [122, "AgentFeedbackErrorCode"],
   [123, "WorkflowOpenedRunReceipts"],
+  [124, "WorkflowRunTagIndex"],
+  [125, "PullRequestThreadIndex"],
+  [126, "WorkflowRunReferenceLookup"],
 ];
 const encodeJson = Schema.encodeEffect(Schema.fromJsonString(Schema.Unknown));
 

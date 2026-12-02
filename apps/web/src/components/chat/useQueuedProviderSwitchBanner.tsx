@@ -103,7 +103,7 @@ export function useQueuedProviderSwitchBanner(
           toastManager.add(
             stackedThreadToast({
               type: "error",
-              title: gt("Could not sync Claude history"),
+              title: gt`Could not sync Claude history`,
               data: { threadRef },
               description: describeClaudeContinuationSyncError(error),
             }),
@@ -118,9 +118,9 @@ export function useQueuedProviderSwitchBanner(
         toastManager.add(
           stackedThreadToast({
             type: "success",
-            title: gt("Claude history synced"),
+            title: gt`Claude history synced`,
             data: { threadRef },
-            description: gt("The next turn can start on the selected Claude account."),
+            description: gt`The next turn can start on the selected Claude account.`,
           }),
         );
       })
@@ -136,7 +136,7 @@ export function useQueuedProviderSwitchBanner(
     id: `provider-switch-queued:${queuedProviderSwitch.instanceId}`,
     variant: "info",
     icon: <ArrowRightLeftIcon />,
-    title: gt("Continue with {provider}", { provider: queuedProviderSwitch.label }),
+    title: gt`Continue with ${{ provider: queuedProviderSwitch.label }}`,
     description: getQueuedProviderSwitchDescription(
       { canSyncClaudeContinuation: canSyncQueuedClaudeSwitch },
       m,
@@ -151,10 +151,10 @@ export function useQueuedProviderSwitchBanner(
               onClick={() => void handleSyncThreadContinuation()}
             >
               {isSyncingContinuation
-                ? gt("Syncing…")
+                ? gt`Syncing…`
                 : hasSyncedContinuation
-                  ? gt("History synced")
-                  : gt("Sync history now")}
+                  ? gt`History synced`
+                  : gt`Sync history now`}
             </Button>
           ),
         }

@@ -150,8 +150,8 @@ function ExternalMcpServerRow({
   async function remove() {
     const confirmed = await ensureLocalApi().dialogs.confirm(
       oauth
-        ? gt("Remove {name}? Its stored secrets and sign-in are deleted.", { name })
-        : gt("Remove {name}? Its stored secrets are deleted.", { name }),
+        ? gt`Remove ${{ name }}? Its stored secrets and sign-in are deleted.`
+        : gt`Remove ${{ name }}? Its stored secrets are deleted.`,
       { variant: "destructive" },
     );
     if (confirmed) onChange(null);
@@ -166,10 +166,10 @@ function ExternalMcpServerRow({
             {http ? (
               <Badge size="sm" variant="outline">
                 {oauth || http.oauth
-                  ? gt("OAuth")
+                  ? gt`OAuth`
                   : http.headers.length > 0
-                    ? gt("Headers")
-                    : gt("No auth")}
+                    ? gt`Headers`
+                    : gt`No auth`}
               </Badge>
             ) : null}
             {!server.enabled ? (
@@ -198,16 +198,12 @@ function ExternalMcpServerRow({
           <Switch
             checked={server.enabled}
             onCheckedChange={(enabled) => onChange({ ...server, enabled })}
-            aria-label={gt("Enable {name}", { name })}
+            aria-label={gt`Enable ${{ name }}`}
           />
           <Menu>
             <MenuTrigger
               render={
-                <Button
-                  size="icon-sm"
-                  variant="ghost"
-                  aria-label={gt("{name} actions", { name })}
-                />
+                <Button size="icon-sm" variant="ghost" aria-label={gt`${{ name }} actions`} />
               }
             >
               <EllipsisIcon className="size-4" />

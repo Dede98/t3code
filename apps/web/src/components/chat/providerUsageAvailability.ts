@@ -42,13 +42,14 @@ export function getProviderUsageAttention(
 ): ProviderUsageAttention | null {
   const window = selectPrimaryUsageWindow(limits, now);
   if (!window || window.usedPercent <= 90) return null;
-  const variables = { label: window.label, percent: remainingPercent(window) };
+  const label = window.label;
+  const percent = remainingPercent(window);
   const reset = formatResetsIn(window, now, resolve);
   return {
     severity: "warning",
-    label: resolve(msg("{label} {percent}% left", variables)),
+    label: resolve(msg`${{ label }} ${{ percent }}% left`),
     reason: reset
-      ? resolve(msg("{label} {percent}% left. {reset}.", { ...variables, reset }))
-      : resolve(msg("{label} {percent}% left.", variables)),
+      ? resolve(msg`${{ label }} ${{ percent }}% left. ${{ reset }}.`)
+      : resolve(msg`${{ label }} ${{ percent }}% left.`),
   };
 }

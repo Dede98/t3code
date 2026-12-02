@@ -30,15 +30,12 @@ export function ProviderUsageMeter(props: {
   const [openedAt, setOpenedAt] = useState(Date.now);
   const now = Math.max(openedAt, limits ? Date.parse(limits.checkedAt) : openedAt);
   const primary = selectPrimaryUsageWindow(limits, now);
-  const notice = limits ? limitsNotice(limits, m) : gt("Waiting for provider limits.");
+  const notice = limits ? limitsNotice(limits, m) : gt`Waiting for provider limits.`;
   const label = !primary
-    ? gt("Limits -")
+    ? gt`Limits -`
     : primary.usedPercent > 90
-      ? gt("{label} {percent}% left", {
-          label: primary.label,
-          percent: remainingPercent(primary),
-        })
-      : gt("{percent}% left", { percent: remainingPercent(primary) });
+      ? gt`${{ label: primary.label }} ${{ percent: remainingPercent(primary) }}% left`
+      : gt`${{ percent: remainingPercent(primary) }}% left`;
 
   // Drivers without subscription limits (including API-key accounts) have no quota meter.
   if (
@@ -59,7 +56,7 @@ export function ProviderUsageMeter(props: {
       (result) => result._tag === "Failure",
       () => true,
     );
-    if (failed) setRefreshError(gt("Could not refresh limits."));
+    if (failed) setRefreshError(gt`Could not refresh limits.`);
     setOpenedAt(Date.now());
     setRefreshing(false);
   };
@@ -75,10 +72,7 @@ export function ProviderUsageMeter(props: {
           <button
             type="button"
             className="inline-flex h-6 shrink-0 cursor-pointer items-center gap-1 rounded-md px-1.5 text-2xs tabular-nums text-muted-foreground outline-none hover:bg-accent hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset"
-            aria-label={gt("{provider} subscription limits: {label}", {
-              provider: props.providerDisplayName,
-              label,
-            })}
+            aria-label={gt`${{ provider: props.providerDisplayName }} subscription limits: ${{ label }}`}
           >
             <GaugeIcon
               className="size-3.5"
@@ -112,7 +106,7 @@ export function ProviderUsageMeter(props: {
               disabled={refreshing || !props.environmentId}
               onClick={() => void refresh()}
             >
-              {refreshing ? gt("Refreshing…") : gt("Refresh")}
+              {refreshing ? gt`Refreshing…` : gt`Refresh`}
             </Button>
           </div>
           {notice ? (
@@ -146,8 +140,8 @@ export function ProviderUsageMeter(props: {
           <div className="flex items-center justify-between gap-3 border-t border-border/60 pt-2 text-3xs text-muted-foreground">
             <span>
               {limits
-                ? gt("Updated {time}", { time: new Date(limits.checkedAt).toLocaleTimeString() })
-                : gt("No limits received")}
+                ? gt`Updated ${{ time: new Date(limits.checkedAt).toLocaleTimeString() }}`
+                : gt`No limits received`}
             </span>
             <Link
               to="/usage"

@@ -127,12 +127,12 @@ const SHELF_BY_HEADER = {
 const SHELF_ATTENTION_CLASS_NAME = { attention: "bg-warning", failed: "bg-error" } as const;
 
 const SHELF_ATTENTION_LABEL = {
-  attention: msg(", one needs you", {
-    $context: "sidebar section status, read after its name and thread count",
-  }),
-  failed: msg(", one failed", {
-    $context: "sidebar section status, read after its name and thread count",
-  }),
+  attention: msg({
+    context: "sidebar section status, read after its name and thread count",
+  })`, one needs you`,
+  failed: msg({
+    context: "sidebar section status, read after its name and thread count",
+  })`, one failed`,
 } as const;
 
 // A collapsed section would otherwise hide that one of its threads waits on the user.

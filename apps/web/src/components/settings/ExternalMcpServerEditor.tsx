@@ -105,9 +105,7 @@ function ExternalMcpServerForm({
       }}
     >
       <DialogHeader>
-        <DialogTitle>
-          {isNew ? gt("Add MCP server") : gt("Edit {name}", { name: serverName })}
-        </DialogTitle>
+        <DialogTitle>{isNew ? gt`Add MCP server` : gt`Edit ${{ name: serverName }}`}</DialogTitle>
         <DialogDescription>
           <T>A Streamable HTTP server whose tools agents on this environment get.</T>
         </DialogDescription>
@@ -143,7 +141,7 @@ function ExternalMcpServerForm({
               <T>Authentication</T>
             </legend>
             <ToggleGroup
-              aria-label={gt("Authentication")}
+              aria-label={gt`Authentication`}
               variant="segmented"
               value={[draft.auth]}
               onValueChange={(next) => {
@@ -160,10 +158,8 @@ function ExternalMcpServerForm({
             </ToggleGroup>
             <p className="text-xs text-muted-foreground">
               {draft.auth === "oauth"
-                ? gt(
-                    "Sign in after saving. This environment keeps the sign-in, refreshes it, and passes the server to agents through T3 Code.",
-                  )
-                : gt("Send fixed headers, such as an API key.")}
+                ? gt`Sign in after saving. This environment keeps the sign-in, refreshes it, and passes the server to agents through T3 Code.`
+                : gt`Send fixed headers, such as an API key.`}
             </p>
             {draft.auth === "oauth" ? (
               <details className="text-xs">
@@ -178,7 +174,7 @@ function ExternalMcpServerForm({
                     <Input
                       size="sm"
                       value={draft.clientId}
-                      placeholder={gt("Registered automatically")}
+                      placeholder={gt`Registered automatically`}
                       onChange={(event) => update({ clientId: event.target.value })}
                     />
                   </label>
@@ -189,7 +185,7 @@ function ExternalMcpServerForm({
                     <Input
                       size="sm"
                       value={draft.scopes}
-                      placeholder={gt("From the server")}
+                      placeholder={gt`From the server`}
                       onChange={(event) => update({ scopes: event.target.value })}
                     />
                   </label>
@@ -221,7 +217,7 @@ function ExternalMcpServerForm({
                   value={header.name}
                   // oxlint-disable-next-line t3code/no-untranslated-copy -- an HTTP header name
                   placeholder="Authorization"
-                  aria-label={gt("Header name")}
+                  aria-label={gt`Header name`}
                   onChange={(event) => updateHeader(header.key, { name: event.target.value })}
                 />
                 <Input
@@ -229,12 +225,8 @@ function ExternalMcpServerForm({
                   value={header.value}
                   type={header.sensitive ? "password" : "text"}
                   autoComplete="off"
-                  placeholder={
-                    keepsStoredSecret(header) ? gt("Stored secret, unchanged") : gt("Value")
-                  }
-                  aria-label={
-                    header.name ? gt("{name} value", { name: header.name }) : gt("Header value")
-                  }
+                  placeholder={keepsStoredSecret(header) ? gt`Stored secret, unchanged` : gt`Value`}
+                  aria-label={header.name ? gt`${{ name: header.name }} value` : gt`Header value`}
                   onChange={(event) => updateHeader(header.key, { value: event.target.value })}
                 />
                 <label className="flex shrink-0 items-center gap-1.5 text-xs text-muted-foreground">
@@ -250,9 +242,7 @@ function ExternalMcpServerForm({
                   type="button"
                   size="icon-sm"
                   variant="ghost"
-                  aria-label={
-                    header.name ? gt("Remove {name}", { name: header.name }) : gt("Remove header")
-                  }
+                  aria-label={header.name ? gt`Remove ${{ name: header.name }}` : gt`Remove header`}
                   onClick={() =>
                     update({ headers: draft.headers.filter((item) => item.key !== header.key) })
                   }
@@ -304,7 +294,7 @@ function ExternalMcpServerForm({
         <Button type="button" variant="ghost" onClick={onClose}>
           <T>Cancel</T>
         </Button>
-        <Button type="submit">{isNew ? gt("Add server") : gt("Save")}</Button>
+        <Button type="submit">{isNew ? gt`Add server` : gt`Save`}</Button>
       </DialogFooter>
     </form>
   );

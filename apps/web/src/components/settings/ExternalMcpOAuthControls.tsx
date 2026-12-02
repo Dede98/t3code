@@ -48,11 +48,11 @@ export function useExternalMcpOAuth(environmentId: EnvironmentId, serverId: stri
     setError(null);
     const result = await command().catch(() => null);
     let succeeded = false;
-    if (result === null) setError(gt("Sign-in failed. Try again."));
+    if (result === null) setError(gt`Sign-in failed. Try again.`);
     else if (result._tag === "Success") succeeded = true;
     else if (!isAtomCommandInterrupted(result)) {
       const failure = squashAtomCommandFailure(result);
-      setError(failure instanceof Error ? failure.message : gt("Sign-in failed. Try again."));
+      setError(failure instanceof Error ? failure.message : gt`Sign-in failed. Try again.`);
     }
     pendingRef.current = false;
     setPending(false);
@@ -65,7 +65,7 @@ export function useExternalMcpOAuth(environmentId: EnvironmentId, serverId: stri
       .then(() => true)
       .catch(() => false);
     if (!opened) {
-      setError(gt("Could not open the browser. Copy the link and open it yourself."));
+      setError(gt`Could not open the browser. Copy the link and open it yourself.`);
     }
   }
 
@@ -119,14 +119,14 @@ export function ExternalMcpOAuthStatusLine({
   const host = issuerHost(status?.issuer ?? null);
   const [dot, label] =
     status === undefined
-      ? ["bg-muted-foreground/40", gt("Checking sign-in…")]
+      ? ["bg-muted-foreground/40", gt`Checking sign-in…`]
       : status.flow !== null
-        ? ["bg-info", gt("Waiting for sign-in")]
+        ? ["bg-info", gt`Waiting for sign-in`]
         : status?.state === "connected"
-          ? ["bg-success", host ? gt("Signed in with {host}", { host }) : gt("Signed in")]
+          ? ["bg-success", host ? gt`Signed in with ${{ host }}` : gt`Signed in`]
           : status?.state === "needs-login"
-            ? ["bg-warning", gt("Sign-in expired. Agents don't get this server until you sign in.")]
-            : ["bg-muted-foreground/40", gt("Not signed in. Agents don't get this server yet.")];
+            ? ["bg-warning", gt`Sign-in expired. Agents don't get this server until you sign in.`]
+            : ["bg-muted-foreground/40", gt`Not signed in. Agents don't get this server yet.`];
   const message = error ?? (status?.state === "connected" ? null : status?.message) ?? null;
   return (
     <div className="mt-1.5 space-y-1 text-xs">
@@ -176,7 +176,7 @@ export function ExternalMcpSignInPanel({
           type="button"
           size="icon-xs"
           variant="ghost"
-          aria-label={gt("Copy sign-in link")}
+          aria-label={gt`Copy sign-in link`}
           onClick={() =>
             void writeTextToClipboard(flow.authorizationUrl, {
               target: "MCP sign-in link",
@@ -227,7 +227,7 @@ export function ExternalMcpSignInPanel({
                 maxLength={16_384}
                 placeholder="http://127.0.0.1:…/callback?code=…"
                 onChange={(event) => setCallbackUrl(event.target.value)}
-                aria-label={gt("{name} redirect URL", { name: serverName })}
+                aria-label={gt`${{ name: serverName }} redirect URL`}
               />
               <Button
                 type="submit"
