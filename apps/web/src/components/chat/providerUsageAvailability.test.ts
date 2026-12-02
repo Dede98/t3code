@@ -1,6 +1,19 @@
-import type { ServerProviderUsageLimits, ServerProviderUsageWindow } from "@t3tools/contracts";
+import {
+  ProviderDriverKind,
+  ProviderInstanceId,
+  type ServerProvider,
+  type ServerProviderUsageLimits,
+  type ServerProviderUsageWindow,
+  UsageLimitSourceId,
+  type UsageLimitSourceSnapshot,
+} from "@t3tools/contracts";
 import { describe, expect, it } from "@effect/vitest";
-import { getProviderUsageAttention, selectPrimaryUsageWindow } from "./providerUsageAvailability";
+import {
+  boundQuotaAccounts,
+  getProviderUsageAttention,
+  hasUsageMeter,
+  selectPrimaryUsageWindow,
+} from "./providerUsageAvailability";
 
 const now = Date.parse("2026-09-07T10:00:00Z");
 const session: ServerProviderUsageWindow = {
@@ -66,5 +79,73 @@ describe("composer limits", () => {
       expect(selectPrimaryUsageWindow(value, now)).toBeNull();
       expect(getProviderUsageAttention(value, now)).toBeNull();
     }
+  });
+});
+
+describe("composer limits from a quota source", () => {
+  const instanceId = ProviderInstanceId.make("openrouter");
+  const monthly = { id: "monthly", kind: "monthly", label: "Monthly", usedPercent: 35 } as const;
+  const source: UsageLimitSourceSnapshot = {
+    id: UsageLimitSourceId.make("quota"),
+    kind: "http",
+    label: "Quota server",
+    checkedAt: new Date(now).toISOString(),
+    accounts: [],
+    quotaAccounts: [
+      { id: "bound", label: "Work plan", providerInstanceId: instanceId, windows: [monthly] },
+      { id: "unbound", label: "Unbound", windows: [monthly] },
+      {
+        id: "other",
+        label: "Other plan",
+        providerInstanceId: ProviderInstanceId.make("other"),
+        windows: [monthly],
+      },
+    ],
+  };
+  const provider = (fields: Partial<ServerProvider>): ServerProvider => ({
+    instanceId,
+    driver: ProviderDriverKind.make("opencode"),
+    enabled: true,
+    installed: true,
+    version: null,
+    status: "ready",
+    auth: { status: "authenticated" },
+    checkedAt: new Date(now).toISOString(),
+    models: [],
+    slashCommands: [],
+    skills: [],
+    ...fields,
+  });
+
+  it("reads only the quota accounts bound to the instance", () => {
+    expect(boundQuotaAccounts(instanceId, [source])).toEqual([
+      {
+        key: JSON.stringify(["quota", "bound"]),
+        label: "Work plan",
+        checkedAt: source.checkedAt,
+        windows: [monthly],
+      },
+    ]);
+    expect(boundQuotaAccounts(instanceId, [{ ...source, kind: "cliproxy" }])).toEqual([]);
+    const empty = { id: "empty", label: "Empty", providerInstanceId: instanceId, windows: [] };
+    expect(boundQuotaAccounts(instanceId, [{ ...source, quotaAccounts: [empty] }])).toEqual([]);
+  });
+  it("shows a meter for a driver without subscription limits once a quota is bound", () => {
+    const unsupported = { ...limits([]), unavailable: { reason: "unsupported" as const } };
+    for (const fields of [{}, { usageLimits: unsupported }]) {
+      expect(hasUsageMeter(provider(fields), false)).toBe(false);
+      expect(hasUsageMeter(provider(fields), true)).toBe(true);
+    }
+    expect(hasUsageMeter(provider({ enabled: false }), true)).toBe(false);
+    expect(hasUsageMeter(provider({ driver: ProviderDriverKind.make("codex") }), false)).toBe(true);
+    expect(hasUsageMeter(provider({ usageLimits: limits([session]) }), false)).toBe(true);
+  });
+  it("picks the meter's window across the instance's own and its quota windows", () => {
+    expect(selectPrimaryUsageWindow(undefined, now, [monthly])).toEqual(monthly);
+    expect(selectPrimaryUsageWindow(limits([session]), now, [monthly])).toEqual(session);
+    const critical = { ...monthly, usedPercent: 96 };
+    expect(selectPrimaryUsageWindow(limits([session]), now, [critical])).toEqual(critical);
+    const expired = { ...critical, resetsAt: new Date(now).toISOString() };
+    expect(selectPrimaryUsageWindow(undefined, now, [expired])).toBeNull();
   });
 });

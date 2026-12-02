@@ -1,4 +1,10 @@
-import type { ServerProviderUsageLimits, ServerProviderUsageWindow } from "@t3tools/contracts";
+import type {
+  ProviderInstanceId,
+  ServerProvider,
+  ServerProviderUsageLimits,
+  ServerProviderUsageWindow,
+  UsageLimitSourceSnapshots,
+} from "@t3tools/contracts";
 import { remainingPercent } from "@t3tools/shared/usageLimits";
 import { formatResetsIn } from "@t3tools/shared/usageLimitsCopy";
 import { msg } from "gt-react";
@@ -11,9 +17,45 @@ export type ProviderUsageAttention = {
   readonly reason: string;
 };
 
-function currentUsageWindows(limits: ServerProviderUsageLimits | undefined, now: number) {
-  if (!limits || limits.unavailable) return [];
-  return limits.windows.filter(
+/** The quota accounts a self-hosted limit source reports for this provider instance. */
+export function boundQuotaAccounts(
+  instanceId: ProviderInstanceId,
+  sources: UsageLimitSourceSnapshots,
+) {
+  return sources.flatMap((source) =>
+    source.kind === "http"
+      ? (source.quotaAccounts ?? []).flatMap((account) =>
+          account.providerInstanceId === instanceId && account.windows.length > 0
+            ? [
+                {
+                  key: JSON.stringify([source.id, account.id]),
+                  label: account.label,
+                  checkedAt: source.checkedAt,
+                  windows: account.windows,
+                },
+              ]
+            : [],
+        )
+      : [],
+  );
+}
+
+/** Drivers without subscription limits (including API-key accounts) get a meter only for a bound quota. */
+export function hasUsageMeter(provider: ServerProvider, hasQuotas: boolean) {
+  if (!provider.enabled) return false;
+  if (hasQuotas) return true;
+  const limits = provider.usageLimits;
+  return limits
+    ? limits.unavailable?.reason !== "unsupported"
+    : provider.driver === "codex" || provider.driver === "claudeAgent";
+}
+
+function currentUsageWindows(
+  limits: ServerProviderUsageLimits | undefined,
+  quotaWindows: ReadonlyArray<ServerProviderUsageWindow>,
+  now: number,
+) {
+  return [...(!limits || limits.unavailable ? [] : limits.windows), ...quotaWindows].filter(
     (window) => window.resetsAt === undefined || Date.parse(window.resetsAt) > now,
   );
 }
@@ -21,8 +63,9 @@ function currentUsageWindows(limits: ServerProviderUsageLimits | undefined, now:
 export function selectPrimaryUsageWindow(
   limits: ServerProviderUsageLimits | undefined,
   now: number = Date.now(),
+  quotaWindows: ReadonlyArray<ServerProviderUsageWindow> = [],
 ): ServerProviderUsageWindow | null {
-  const windows = currentUsageWindows(limits, now);
+  const windows = currentUsageWindows(limits, quotaWindows, now);
   return (
     windows
       .filter((window) => window.usedPercent > 90)

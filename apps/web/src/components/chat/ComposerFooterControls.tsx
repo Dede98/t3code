@@ -4,6 +4,7 @@ import type {
   ProviderInstanceId,
   RuntimeMode,
   ServerProvider,
+  UsageLimitSourceSnapshots,
 } from "@t3tools/contracts";
 import { createModelSelection } from "@t3tools/shared/model";
 import { T, useGT, useMessages } from "gt-react";
@@ -204,6 +205,7 @@ export const ComposerFooterPrimaryActions = memo(function ComposerFooterPrimaryA
   canOperateThread: boolean;
   usageProviderDisplayName: string | null;
   usageProvider: ServerProvider | null;
+  usageLimitSources: UsageLimitSourceSnapshots;
   environmentId: EnvironmentId | null;
   isPreparingWorktree: boolean;
   pendingAction: {
@@ -245,6 +247,7 @@ export const ComposerFooterPrimaryActions = memo(function ComposerFooterPrimaryA
           provider={props.usageProvider}
           environmentId={props.environmentId}
           providerDisplayName={props.usageProviderDisplayName}
+          usageLimitSources={props.usageLimitSources}
         />
       ) : null}
       <ComposerPrimaryActions

@@ -1,4 +1,4 @@
-import type { EnvironmentId, ServerProvider } from "@t3tools/contracts";
+import type { EnvironmentId, ServerProvider, UsageLimitSourceSnapshots } from "@t3tools/contracts";
 import { Link } from "@tanstack/react-router";
 import { remainingPercent } from "@t3tools/shared/usageLimits";
 import { limitsNotice } from "@t3tools/shared/usageLimitsCopy";
@@ -12,12 +12,17 @@ import { LimitWindows, ResetCredits } from "../usage/UsageLimits";
 import { readUsagePagePreferences, saveUsagePagePreferences } from "../usage/usagePagePreferences";
 import { Button } from "../ui/button";
 import { Popover, PopoverPopup, PopoverTrigger } from "../ui/popover";
-import { selectPrimaryUsageWindow } from "./providerUsageAvailability";
+import {
+  boundQuotaAccounts,
+  hasUsageMeter,
+  selectPrimaryUsageWindow,
+} from "./providerUsageAvailability";
 
 export function ProviderUsageMeter(props: {
   provider: ServerProvider;
   environmentId: EnvironmentId | null;
   providerDisplayName: string;
+  usageLimitSources: UsageLimitSourceSnapshots;
 }) {
   const refreshProviders = useAtomCommand(serverEnvironment.refreshProviders, {
     reportFailure: false,
@@ -28,22 +33,32 @@ export function ProviderUsageMeter(props: {
   const m = useMessages();
   const limits = props.provider.usageLimits;
   const [openedAt, setOpenedAt] = useState(Date.now);
-  const now = Math.max(openedAt, limits ? Date.parse(limits.checkedAt) : openedAt);
-  const primary = selectPrimaryUsageWindow(limits, now);
-  const notice = limits ? limitsNotice(limits, m) : gt`Waiting for provider limits.`;
+  const quotaAccounts = boundQuotaAccounts(props.provider.instanceId, props.usageLimitSources);
+  const hasQuotas = quotaAccounts.length > 0;
+  const now = Math.max(
+    openedAt,
+    ...[limits?.checkedAt, ...quotaAccounts.map((account) => account.checkedAt)].flatMap((at) =>
+      at ? [Date.parse(at)] : [],
+    ),
+  );
+  const primary = selectPrimaryUsageWindow(
+    limits,
+    now,
+    quotaAccounts.flatMap((account) => account.windows),
+  );
+  const ownNotice = limits ? limitsNotice(limits, m) : gt`Waiting for provider limits.`;
+  // A bound quota stands in for limits the instance cannot report itself.
+  const notice = hasQuotas && !limits?.needsUsageAccess ? null : ownNotice;
+  const checkedAt =
+    (limits && ownNotice === null ? limits.checkedAt : quotaAccounts[0]?.checkedAt) ??
+    limits?.checkedAt;
   const label = !primary
     ? gt`Limits -`
     : primary.usedPercent > 90
       ? gt`${{ label: primary.label }} ${{ percent: remainingPercent(primary) }}% left`
       : gt`${{ percent: remainingPercent(primary) }}% left`;
 
-  // Drivers without subscription limits (including API-key accounts) have no quota meter.
-  if (
-    !props.provider.enabled ||
-    limits?.unavailable?.reason === "unsupported" ||
-    (!limits && props.provider.driver !== "codex" && props.provider.driver !== "claudeAgent")
-  )
-    return null;
+  if (!hasUsageMeter(props.provider, hasQuotas)) return null;
 
   const refresh = async () => {
     if (!props.environmentId || refreshing) return;
@@ -51,7 +66,10 @@ export function ProviderUsageMeter(props: {
     setRefreshError(null);
     const failed = await refreshProviders({
       environmentId: props.environmentId,
-      input: { instanceId: props.provider.instanceId, limitsOnly: true },
+      // The server rereads limit sources only when it refreshes every instance.
+      input: hasQuotas
+        ? { limitsOnly: true }
+        : { instanceId: props.provider.instanceId, limitsOnly: true },
     }).then(
       (result) => result._tag === "Failure",
       () => true,
@@ -87,7 +105,7 @@ export function ProviderUsageMeter(props: {
                   : undefined
               }
             />
-            <span>{label}</span>
+            <span className="max-w-56 truncate">{label}</span>
           </button>
         }
       />
@@ -109,9 +127,8 @@ export function ProviderUsageMeter(props: {
               {refreshing ? gt`Refreshing…` : gt`Refresh`}
             </Button>
           </div>
-          {notice ? (
-            <p className="text-xs text-muted-foreground">{notice}</p>
-          ) : limits ? (
+          {notice ? <p className="text-xs text-muted-foreground">{notice}</p> : null}
+          {limits && ownNotice === null ? (
             <LimitWindows
               driver={props.provider.driver}
               windows={limits.windows}
@@ -119,7 +136,18 @@ export function ProviderUsageMeter(props: {
               compact
             />
           ) : null}
-          {!notice && limits && !primary ? (
+          {quotaAccounts.map((account) => (
+            <div key={account.key} className="flex flex-col gap-1">
+              <div className="text-3xs text-muted-foreground">{account.label}</div>
+              <LimitWindows
+                driver={props.provider.driver}
+                windows={account.windows}
+                now={now}
+                compact
+              />
+            </div>
+          ))}
+          {!notice && !primary ? (
             <p className="text-xs text-muted-foreground">
               <T>Reset time passed. Refresh to check the current limits.</T>
             </p>
@@ -139,8 +167,8 @@ export function ProviderUsageMeter(props: {
           ) : null}
           <div className="flex items-center justify-between gap-3 border-t border-border/60 pt-2 text-3xs text-muted-foreground">
             <span>
-              {limits
-                ? gt`Updated ${{ time: new Date(limits.checkedAt).toLocaleTimeString() }}`
+              {checkedAt
+                ? gt`Updated ${{ time: new Date(checkedAt).toLocaleTimeString() }}`
                 : gt`No limits received`}
             </span>
             <Link

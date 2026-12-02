@@ -34,7 +34,7 @@ Usage aggregates history across Codex, Claude Code, Grok Build, OpenCode, Antigr
 **Usage → Limits** pools subscription quotas per provider across connected environments and hubs (deduplicating the same account signed in on multiple machines).
 
 - **In chat**: Run `/usage-limits` in the composer to view the current model's snapshot without running the agent, or enable **Settings → Appearance → Thread details → Usage limits** (web/desktop). Drag the grip at an item's left edge to move it on the thread details card.
-- **Composer meter** (web/desktop): The composer shows the selected account's remaining subscription quota. Open the meter to inspect or refresh that account's limits and use available reset credits. Low-quota warnings in the model picker do not disable models, since a scoped limit or paid extra usage can still allow a turn.
+- **Composer meter** (web/desktop): The composer shows the selected account's remaining subscription quota. Open the meter to inspect or refresh that account's limits and use available reset credits. A quota that an [HTTP quota source](#connect-an-http-quota-source) binds to the account shows here too; refreshing then rereads every account and limit source. Low-quota warnings in the model picker do not disable models, since a scoped limit or paid extra usage can still allow a turn.
 - **Reset credits**: Click an account segment/row to inspect plan details and redeem banked Codex/Claude reset credits via **Use reset** (Claude resets unavailable on macOS Keychain logins).
 - **Provider notes**:
   - **OpenCode**: OpenCode 2 servers with usage reporting show Go allowances and Console budgets for the connected workspace. Local servers can also report Go usage from a Go API key (`OPENCODE_API_KEY`).
@@ -75,4 +75,4 @@ Open **Settings → Providers → Usage providers → Add HTTP source** with a G
 }
 ```
 
-`kind` is `session`, `weekly`, `monthly`, or `other`. Setting `providerInstanceId` binds the quota windows to that instance's thread details card.
+`kind` is `session`, `weekly`, `monthly`, or `other`. Setting `providerInstanceId` binds the quota windows to that instance's thread details card and composer meter.
