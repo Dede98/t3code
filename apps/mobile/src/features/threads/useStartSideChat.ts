@@ -15,11 +15,13 @@ import {
   type RuntimeMode,
   type ScopedThreadRef,
 } from "@t3tools/contracts";
+import { withHtmlTheme } from "@t3tools/shared/htmlRender";
 import { msg, useGT } from "gt-react-native";
 import { useRef } from "react";
 import { m } from "../../i18n/messages";
 
 import * as Dialog from "../../components/ui/Dialog";
+import { useHtmlRenderTheme } from "../../lib/useHtmlRenderTheme";
 import { uuidv4 } from "../../lib/uuid";
 import { appAtomRegistry } from "../../state/atom-registry";
 import { environmentThreadShells, threadEnvironment } from "../../state/threads";
@@ -39,6 +41,7 @@ export type SideChatMessage = Pick<
  */
 export function useStartSideChat() {
   const gt = useGT();
+  const htmlTheme = useHtmlRenderTheme();
   // A fork whose reply was lost may exist; the next attempt resends it instead of making another.
   const unconfirmedForkRef = useRef<{
     readonly source: ScopedThreadRef;
@@ -130,7 +133,12 @@ export function useStartSideChat() {
       environmentId: source.environmentId,
       input: {
         threadId: targetThreadId,
-        message: { messageId: MessageId.make(uuidv4()), role: "user", ...content },
+        message: {
+          messageId: MessageId.make(uuidv4()),
+          role: "user",
+          ...content,
+          context: withHtmlTheme(content.context, htmlTheme),
+        },
         modelSelection: settings.modelSelection,
         titleSeed,
         runtimeMode: settings.runtimeMode,

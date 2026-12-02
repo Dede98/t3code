@@ -1378,6 +1378,7 @@ it("/side sends the draft's attachments and context, and keeps them when it does
       context: {
         version: 1,
         records: [expect.objectContaining({ kind: "image", attachmentId: "upload-1" })],
+        htmlTheme: expect.any(Object),
       },
     },
     1,
