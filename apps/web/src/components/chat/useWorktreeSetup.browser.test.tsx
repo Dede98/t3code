@@ -6,7 +6,19 @@ import { describe, expect, it, vi } from "vite-plus/test";
 import { render, type Screen } from "../../../test/render";
 import { useWorktreeSetup } from "./useWorktreeSetup";
 
-const query = vi.hoisted(() => ({ data: null as WorktreeSetupSnapshot | null }));
+const query = vi.hoisted(() => ({
+  data: undefined as WorktreeSetupSnapshot | null | undefined,
+  isSuccess: false,
+}));
+const receive = (snapshot: WorktreeSetupSnapshot) => {
+  query.data = snapshot;
+  query.isSuccess = true;
+};
+// A restarting stream has no value yet; a successful empty read means the server dropped it.
+const restartStream = () => {
+  query.data = undefined;
+  query.isSuccess = false;
+};
 vi.mock("../../state/query", () => ({ useEnvironmentQuery: () => query }));
 vi.mock("../../state/use-atom-command", () => ({ useAtomCommand: () => vi.fn() }));
 
@@ -37,7 +49,7 @@ const Probe = vi.fn(
       activityRun: null,
       localPreparing: false,
       sendQueuesBehindSetup: false,
-      followUpSent: false,
+      userMessages: [],
     });
     useLayoutEffect(() => {
       onSetup(setup);
@@ -48,7 +60,7 @@ const Probe = vi.fn(
 
 // The mocked query reads module state, so every test starts from an empty snapshot.
 function mountProbe({ strict = false } = {}) {
-  query.data = null;
+  restartStream();
   let observed: ReturnType<typeof useWorktreeSetup> | undefined;
   let screen: Screen | undefined;
   const onSetup = (setup: ReturnType<typeof useWorktreeSetup>) => {
@@ -98,13 +110,13 @@ describe("worktree setup route identity", () => {
 
   it("retains the newest setup snapshot across recreated references and stream cleanup", async () => {
     await using probe = mountProbe();
-    query.data = snapshot(2);
+    receive(snapshot(2));
     await probe.render();
     expect(probe.observed.worktreeSetup?.sequence).toBe(2);
-    query.data = snapshot(1);
+    receive(snapshot(1));
     await probe.render({ revision: 1 });
     expect(probe.observed.worktreeSetup?.sequence).toBe(2);
-    query.data = null;
+    restartStream();
     await probe.render({ revision: 2 });
     expect(probe.observed.worktreeSetup?.sequence).toBe(2);
   });
@@ -113,9 +125,9 @@ describe("worktree setup route identity", () => {
     "drops the retained snapshot when the %s changes",
     async (field) => {
       await using probe = mountProbe();
-      query.data = snapshot(1);
+      receive(snapshot(1));
       await probe.render();
-      query.data = null;
+      restartStream();
       await probe.render({ revision: 1 });
       expect(probe.observed.worktreeSetup?.sequence).toBe(1);
       await probe.render({

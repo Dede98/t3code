@@ -136,6 +136,7 @@ import Migration0122 from "./Migrations/122_WorkflowOpenedRunReceipts.ts";
 import Migration0123 from "./Migrations/123_WorkflowRunTagIndex.ts";
 import Migration0124 from "./Migrations/124_PullRequestThreadIndex.ts";
 import Migration0125 from "./Migrations/125_WorkflowRunReferenceLookup.ts";
+import Migration0126 from "./Migrations/126_ScheduledTaskPendingOutcome.ts";
 
 // Upstream migrations after 080, at upstream ids. A sync adds new ones here only: every
 // lineage below appends them one id later, because ClaudeSessionStore took a slot before them.
@@ -185,6 +186,7 @@ const laterUpstreamMigrationEntries = [
   [123, "WorkflowRunTagIndex", Migration0123],
   [124, "PullRequestThreadIndex", Migration0124],
   [125, "WorkflowRunReferenceLookup", Migration0125],
+  [126, "ScheduledTaskPendingOutcome", Migration0126],
 ] as const;
 
 const shiftedLaterMigrationEntries = laterUpstreamMigrationEntries.map(
