@@ -8,24 +8,69 @@ on:
         required: false
         default: false
         type: boolean
+      publish:
+        description: Publish the release (default branch only). Off builds and verifies only, and keeps the workflow artifacts
+        required: false
+        default: true
+        type: boolean
+      windows:
+        description: Build the Windows x64 installer. Off publishes a macOS-only alpha that Windows installs cannot update from
+        required: false
+        default: true
+        type: boolean
 
+# A test run from a branch must not cancel a release in progress.
 concurrency:
-  group: fork-alpha-release
+  group: fork-alpha-release-${{ github.ref }}
   cancel-in-progress: true
 
 permissions:
-  contents: write
+  contents: read
 
 jobs:
-  release:
-    name: Build and publish macOS arm64 alpha
+  meta:
+    name: Resolve alpha version
     if: github.repository == 'Dede98/t3code'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    outputs:
+      version: ${{ steps.release_meta.outputs.version }}
+      tag: ${{ steps.release_meta.outputs.tag }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+        with:
+          sparse-checkout: |
+            /*
+            !/.repos/
+          sparse-checkout-cone-mode: false
+
+      - name: Setup dependencies
+        uses: ./.github/actions/setup-ci-deps
+        with:
+          install-args: --filter=@t3tools/scripts...
+
+      - id: release_meta
+        name: Resolve alpha version
+        shell: bash
+        run: |
+          release_date="$(date -u +%Y%m%d)"
+          node scripts/resolve-nightly-release.ts \
+            --date "$release_date" \
+            --run-number "${{ github.run_number }}" \
+            --sha "${{ github.sha }}" \
+            --github-output
+
+  mac:
+    name: Build macOS arm64 alpha
+    needs: meta
     runs-on: macos-26
     timeout-minutes: 30
     env:
       MACOS_CERTIFICATE_P12: ${{ secrets.MACOS_CERTIFICATE_P12 }}
       MACOS_CERTIFICATE_PASSWORD: ${{ secrets.MACOS_CERTIFICATE_PASSWORD }}
       T3CODE_DESKTOP_UPDATE_REPOSITORY: ${{ github.repository }}
+      VERSION: ${{ needs.meta.outputs.version }}
     steps:
       - name: Checkout
         uses: actions/checkout@v6
@@ -38,17 +83,6 @@ jobs:
           node-version-file: package.json
           cache: true
           run-install: true
-
-      - id: release_meta
-        name: Resolve alpha version
-        shell: bash
-        run: |
-          release_date="$(date -u +%Y%m%d)"
-          node scripts/resolve-nightly-release.ts \
-            --date "$release_date" \
-            --run-number "${{ github.run_number }}" \
-            --sha "${{ github.sha }}" \
-            --github-output
 
       - name: Check required signing secrets
         shell: bash
@@ -118,7 +152,7 @@ jobs:
           echo "FORK_ALPHA_KEYCHAIN_PATH=$keychain_path" >> "$GITHUB_ENV"
 
       - name: Align package versions
-        run: node scripts/update-release-package-versions.ts "${{ steps.release_meta.outputs.version }}"
+        run: node scripts/update-release-package-versions.ts "$VERSION"
 
       - name: Build signed alpha with fork updater feed
         run: |
@@ -126,7 +160,7 @@ jobs:
             --platform mac \
             --target dmg \
             --arch arm64 \
-            --build-version "${{ steps.release_meta.outputs.version }}" \
+            --build-version "$VERSION" \
             --output-dir release-alpha \
             --local-sign \
             --local-sign-updates
@@ -145,24 +179,18 @@ jobs:
           codesign -d --entitlements - "$RUNNER_TEMP"/alpha-verify/*.app 2>/dev/null |
             grep -q 'com.apple.security.device.audio-input'
 
-      - name: Publish fork alpha release
-        uses: softprops/action-gh-release@v2
+      - name: Upload macOS release assets
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          tag_name: ${{ steps.release_meta.outputs.tag }}
-          target_commitish: ${{ github.sha }}
-          name: T3 Code Fork Alpha ${{ steps.release_meta.outputs.version }}
-          body: |
-            macOS arm64 alpha build from Dede98/t3code.
-
-            This build uses the fork's prerelease feed for subsequent updates.
-          prerelease: true
-          make_latest: false
-          files: |
+          name: alpha-mac-arm64
+          path: |
             release-alpha/*.dmg
             release-alpha/*.zip
             release-alpha/*.blockmap
             release-alpha/nightly-mac.yml
-          fail_on_unmatched_files: true
+          if-no-files-found: error
+          retention-days: 7
+          compression-level: 0
 
       - name: Remove temporary signing keychain
         if: always()
@@ -171,3 +199,280 @@ jobs:
           if [[ -n "${FORK_ALPHA_KEYCHAIN_PATH:-}" ]]; then
             security delete-keychain "$FORK_ALPHA_KEYCHAIN_PATH" || true
           fi
+
+  # Mirrors the Windows steps of release-desktop.yml: the installer is built on
+  # Linux, and windows_verify runs what a Linux host cannot. Unsigned, and
+  # without the WSL runtime that upstream embeds from its Linux CLI archive.
+  windows:
+    name: Build Windows x64 installer
+    needs: meta
+    if: inputs.windows
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    env:
+      T3CODE_DESKTOP_UPDATE_REPOSITORY: ${{ github.repository }}
+      VERSION: ${{ needs.meta.outputs.version }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+        with:
+          sparse-checkout: |
+            /*
+            !/.repos/
+          sparse-checkout-cone-mode: false
+
+      - name: Setup dependencies
+        uses: ./.github/actions/setup-ci-deps
+        with:
+          install-args: --filter=t3... --filter=@t3tools/web... --filter=@t3tools/desktop... --filter=@t3tools/scripts...
+
+      - name: Cache resource monitor
+        id: resource_monitor_cache
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: native/resource-monitor/target/x86_64-pc-windows-msvc/release/t3-resource-monitor.exe
+          key: resource-monitor-x86_64-pc-windows-msvc-${{ hashFiles('.cargo/config.toml', 'native/resource-monitor/Cargo.lock', 'native/resource-monitor/Cargo.toml', 'native/resource-monitor/build.rs', 'native/resource-monitor/src/**') }}
+
+      - name: Setup Rust
+        if: steps.resource_monitor_cache.outputs.cache-hit != 'true'
+        uses: dtolnay/rust-toolchain@683b588c487a69d01f6c6ddf40f036ff682cc2c8 # master
+        with:
+          toolchain: stable
+          targets: x86_64-pc-windows-msvc
+
+      - name: Install cargo-xwin
+        if: steps.resource_monitor_cache.outputs.cache-hit != 'true'
+        uses: taiki-e/install-action@cfdb7ed4ccc7c7dce37759eae89dc5674b469b39 # v2.90.3
+        with:
+          tool: cargo-xwin@0.23.1
+
+      - name: Build resource monitor
+        if: steps.resource_monitor_cache.outputs.cache-hit != 'true'
+        run: cargo xwin build --locked --release --manifest-path native/resource-monitor/Cargo.toml --target x86_64-pc-windows-msvc
+
+      - name: Align package versions
+        run: node scripts/update-release-package-versions.ts "$VERSION"
+
+      # The packager's own build compiles the Linux browser secret helper on a
+      # Linux host, which needs libsecret and is not part of a Windows app.
+      - name: Build JS bundle
+        run: vp run build:desktop:bundle
+
+      - name: Build unsigned installer with fork updater feed
+        env:
+          T3CODE_DESKTOP_REUSE_RESOURCE_MONITOR: "true"
+        run: |
+          vp run dist:desktop:artifact \
+            --platform win \
+            --target nsis \
+            --arch x64 \
+            --build-version "$VERSION" \
+            --output-dir release-alpha \
+            --skip-build \
+            --verbose
+
+      - name: Verify release assets
+        shell: bash
+        run: |
+          set -euo pipefail
+          ls -l release-alpha
+          test -f "release-alpha/T3-Code-$VERSION-x64.exe"
+          test -f "release-alpha/T3-Code-$VERSION-x64.exe.blockmap"
+          grep -qx "version: $VERSION" release-alpha/nightly.yml
+          grep -qF "T3-Code-$VERSION-x64.exe" release-alpha/nightly.yml
+
+      # build-desktop-artifact.ts's own import.meta.main guard must not run its
+      # CLI inside the verify bundle.
+      - name: Bundle verification script
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p verify
+          banner="import{createRequire as __cr}from'node:module';const require=__cr(import.meta.url);"
+          scripts/node_modules/.bin/esbuild scripts/verify-windows-desktop-artifact.ts --bundle --platform=node --format=esm \
+            --target=node24 --define:import.meta.main=false --banner:js="$banner" \
+            --outfile=verify/verify-windows-desktop-artifact.mjs
+
+      - name: Upload Windows release assets
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: alpha-win-x64
+          path: |
+            release-alpha/*.exe
+            release-alpha/*.exe.blockmap
+            release-alpha/nightly.yml
+          if-no-files-found: error
+          retention-days: 7
+          compression-level: 0
+
+      - name: Upload verification script
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: verify-win-x64
+          path: verify/*
+          if-no-files-found: error
+          retention-days: 1
+
+  windows_verify:
+    name: Verify Windows x64 installer
+    needs: [meta, windows]
+    runs-on: windows-2025
+    timeout-minutes: 15
+    env:
+      VERSION: ${{ needs.meta.outputs.version }}
+    steps:
+      - name: Download installer
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: alpha-win-x64
+          path: installer
+
+      - name: Download verification script
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: verify-win-x64
+          path: verify
+
+      - name: Install silently
+        shell: pwsh
+        run: |
+          $installer = Get-ChildItem installer -Filter '*.exe' | Select-Object -First 1
+          $process = Start-Process -FilePath $installer.FullName -ArgumentList '/S' -PassThru
+          # Without a cached handle, ExitCode stays empty once the process is gone.
+          $null = $process.Handle
+          if (-not $process.WaitForExit(600000)) { throw 'The installer did not finish within 10 minutes.' }
+          if ($process.ExitCode -ne 0) { throw "The installer exited with code $($process.ExitCode)." }
+
+          $programs = Join-Path $env:LOCALAPPDATA 'Programs'
+          $app = Get-ChildItem $programs -Recurse -Depth 1 -Filter 'T3 Code*.exe' | Select-Object -First 1
+          if (-not $app) {
+            Get-ChildItem $programs -Recurse -Depth 1 | Select-Object FullName
+            throw 'The installed app executable was not found.'
+          }
+          Write-Host "Installed to $($app.DirectoryName)"
+          "APP_DIR=$($app.DirectoryName)" >> $env:GITHUB_ENV
+
+      # A build that points at another repository installs fine and then never
+      # finds a fork alpha.
+      - name: Check the installed update feed
+        shell: bash
+        env:
+          FEED_OWNER: ${{ github.repository_owner }}
+          FEED_REPO: ${{ github.event.repository.name }}
+        run: |
+          set -euo pipefail
+          feed="$(cygpath -u "$APP_DIR")/resources/app-update.yml"
+          cat "$feed"
+          tr -d '\r' < "$feed" | grep -qx "owner: $FEED_OWNER"
+          tr -d '\r' < "$feed" | grep -qx "repo: $FEED_REPO"
+          tr -d '\r' < "$feed" | grep -qx "channel: nightly"
+
+      - name: Verify packaged natives
+        shell: bash
+        run: |
+          node verify/verify-windows-desktop-artifact.mjs \
+            --app-dir "$APP_DIR" \
+            --arch x64 --build-version "$VERSION" --verbose
+
+      # cargo-xwin links this binary on Linux, and nothing else runs it before users do.
+      - name: Smoke-test resource monitor
+        shell: bash
+        env:
+          MONITOR: ${{ env.APP_DIR }}\resources\resource-monitor\t3-resource-monitor.exe
+          EXPECTED_ARCH: x86_64
+        run: |
+          node --input-type=module <<'EOF'
+          import { spawn } from "node:child_process";
+          const monitor = spawn(process.env.MONITOR, { stdio: ["pipe", "pipe", "inherit"] });
+          monitor.stdout.setEncoding("utf8");
+          let output = "";
+          const exited = new Promise((resolve) => monitor.on("close", resolve));
+          const hello = await new Promise((resolve, reject) => {
+            monitor.on("error", reject);
+            monitor.on("close", () => reject(new Error(`Resource monitor exited before hello: ${output}`)));
+            monitor.stdout.on("data", (chunk) => {
+              output += chunk;
+              const end = output.indexOf("\n");
+              if (end !== -1) resolve(JSON.parse(output.slice(0, end)));
+            });
+          });
+          if (hello.type !== "hello" || hello.arch !== process.env.EXPECTED_ARCH) {
+            throw new Error(`Unexpected hello: ${JSON.stringify(hello)}`);
+          }
+          const send = (message) => monitor.stdin.write(`${JSON.stringify({ version: hello.version, ...message })}\n`);
+          send({ type: "configure", rootPid: process.pid, sampleIntervalMs: 1000 });
+          send({ type: "sampleNow", requestId: "verify" });
+          monitor.stdin.end();
+          const exitCode = await exited;
+          const sample = output
+            .split("\n")
+            .filter((line) => line.trim())
+            .map((line) => JSON.parse(line))
+            .find((message) => message.requestId === "verify");
+          if (exitCode !== 0 || sample?.type !== "snapshot" || !sample.processes.some((p) => p.pid === process.pid)) {
+            throw new Error(`Resource monitor exited ${exitCode} with: ${output}`);
+          }
+          console.log(`Resource monitor sampled ${sample.scannedProcessCount} processes.`);
+          EOF
+
+  # The newest alpha tag is the only one an installed app reads, and a missing
+  # platform manifest there is an update error, so a release carries every
+  # platform that was requested or does not happen. Every installed app updates
+  # to it, so a branch build never publishes.
+  publish:
+    name: Publish fork alpha release
+    needs: [meta, mac, windows, windows_verify]
+    if: ${{ !cancelled() && inputs.publish && github.ref == format('refs/heads/{0}', github.event.repository.default_branch) && needs.meta.result == 'success' && needs.mac.result == 'success' && (!inputs.windows || needs.windows_verify.result == 'success') }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    permissions:
+      contents: write
+    steps:
+      - name: Download release assets
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: alpha-*
+          merge-multiple: true
+          path: release-assets
+
+      - id: release_files
+        name: Resolve release files
+        shell: bash
+        run: |
+          {
+            echo "files<<EOF"
+            echo "release-assets/*.dmg"
+            echo "release-assets/*.zip"
+            echo "release-assets/*.blockmap"
+            echo "release-assets/nightly-mac.yml"
+            if [[ "${{ inputs.windows }}" == "true" ]]; then
+              echo "release-assets/*.exe"
+              echo "release-assets/nightly.yml"
+            fi
+            echo "EOF"
+          } >> "$GITHUB_OUTPUT"
+
+      - name: Draft fork alpha release
+        uses: softprops/action-gh-release@8a0cd651e5b2365bd640854a3fa5dfc70e4875f3 # v3.0.4
+        with:
+          tag_name: ${{ needs.meta.outputs.tag }}
+          target_commitish: ${{ github.sha }}
+          name: T3 Code Fork Alpha ${{ needs.meta.outputs.version }}
+          body: |
+            Alpha build from Dede98/t3code: macOS arm64 (signed)${{ inputs.windows && ' and Windows x64 (unsigned)' || '' }}.
+
+            This build uses the fork's prerelease feed for subsequent updates.
+          prerelease: true
+          draft: true
+          make_latest: false
+          files: ${{ steps.release_files.outputs.files }}
+          fail_on_unmatched_files: true
+
+      # A draft has no git tag, so installed apps see the release only once
+      # every asset is attached.
+      - name: Publish fork alpha release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          RELEASE_TAG: ${{ needs.meta.outputs.tag }}
+        run: gh release edit "$RELEASE_TAG" --draft=false

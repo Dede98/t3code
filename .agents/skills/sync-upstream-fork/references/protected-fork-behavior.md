@@ -46,6 +46,9 @@ against the live tree and history because they can move over time.
   and the opt-in native memory test against the new version.
 - Desktop notifications.
 - The local macOS signing workflow.
+- The Windows installer in the fork alpha workflow. Its `windows` and `windows_verify` jobs copy
+  the bundle step of `release.yml` and the Windows steps of `release-desktop.yml` (Linux
+  cross-build, then verification on a Windows runner); port upstream changes to those steps.
 - Worktree settings, naming, and hydration.
 - Opus 5 support.
 
