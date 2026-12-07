@@ -89,6 +89,15 @@ export class HtmlRenderImagesNotFoundError extends Schema.TaggedError<HtmlRender
   }
 }
 
+export class HtmlRenderLocalImagesDeniedError extends Schema.TaggedError<HtmlRenderLocalImagesDeniedError>()(
+  "HtmlRenderLocalImagesDeniedError",
+  { paths: Schema.Array(Schema.String) },
+) {
+  override get message(): string {
+    return `Embed these images as data: URIs instead of local paths: ${this.paths.join(", ")}. Only full-access threads may pass a local image path.`;
+  }
+}
+
 export class HtmlRenderImageTooLargeError extends Schema.TaggedError<HtmlRenderImageTooLargeError>()(
   "HtmlRenderImageTooLargeError",
   { path: Schema.String, sizeBytes: Schema.Number },
@@ -119,7 +128,7 @@ export class HtmlRenderViewportHeightError extends Schema.TaggedError<HtmlRender
 // Check stylesheets, style attributes, and scripts (which may write either); skip comments whole.
 // Consume unclosed comments, tags, or quotes through EOF to keep every pattern linear.
 const HTML_CSS_SOURCE =
-  /<!--[\s\S]*?(?:-->|$)|<script(?=[\s/>])((?:=\s*(?:"[^"]*(?:"|$)|'[^']*(?:'|$)|[^\s>]*)|[^>])*)(?:>|$)([\s\S]*?)(?:<\/script\s*>|$)|<style(?=[\s/>])[^>]*(?:>|$)([\s\S]*?)(?:<\/style\s*>|$)|<[a-z]((?:=\s*(?:"[^"]*(?:"|$)|'[^']*(?:'|$)|[^\s>]*)|[^>])*)/gi;
+  /<!--(?:-?>|[\s\S]*?(?:--!?>|$))|<script(?=[\s/>])((?:=\s*(?:"[^"]*(?:"|$)|'[^']*(?:'|$)|[^\s>]*)|[^>])*)(?:>|$)([\s\S]*?)(?:<\/script\s*>|$)|<style(?=[\s/>])[^>]*(?:>|$)([\s\S]*?)(?:<\/style\s*>|$)|<[a-z]((?:=\s*(?:"[^"]*(?:"|$)|'[^']*(?:'|$)|[^\s>]*)|[^>])*)/gi;
 // Inside a tag, skip other attributes' quoted values, such as a title that mentions style=.
 // A quote opens a value only right after `=`; an unquoted value such as `it's` or `a="b` runs to a space.
 const TAG_STYLE =
@@ -209,6 +218,7 @@ export class HtmlArtifactSourceError extends Schema.TaggedError<HtmlArtifactSour
 
 export type HtmlRenderPrepareError =
   | HtmlRenderImagesNotFoundError
+  | HtmlRenderLocalImagesDeniedError
   | HtmlRenderImageTooLargeError
   | HtmlRenderPageTooLargeError
   | HtmlRenderViewportHeightError;
@@ -235,12 +245,17 @@ export interface HtmlPreview {
 export class HtmlRender extends Context.Service<
   HtmlRender,
   {
-    readonly prepare: (html: string) => Effect.Effect<string, HtmlRenderPrepareError>;
+    /** `localImages`: whether the caller may have local image files read for it. */
+    readonly prepare: (
+      html: string,
+      localImages: boolean,
+    ) => Effect.Effect<string, HtmlRenderPrepareError>;
     readonly publish: (
       input: HtmlRenderSource & {
         readonly threadId: ThreadId;
         readonly title: string;
         readonly height: number;
+        readonly localImages: boolean;
         readonly theme?: HtmlRenderTheme | undefined;
         readonly standalone?: boolean | undefined;
       },
@@ -258,6 +273,7 @@ export class HtmlRender extends Context.Service<
         readonly threadId?: ThreadId | undefined;
         readonly width?: number | undefined;
         readonly appearance?: ThemeAppearance | undefined;
+        readonly localImages: boolean;
         readonly theme?: HtmlRenderTheme | undefined;
         readonly standalone?: boolean | undefined;
       },
@@ -277,6 +293,7 @@ export class HtmlRender extends Context.Service<
       input: HtmlRenderSource & {
         readonly threadId: ThreadId;
         readonly title: string;
+        readonly localImages: boolean;
         readonly theme?: HtmlRenderTheme | undefined;
       },
     ) => Effect.Effect<
@@ -421,9 +438,18 @@ const afterDoctype = (text: string, from: number) => {
   return -1;
 };
 
-const inlineLocalImages = Effect.fn("HtmlRender.inlineLocalImages")(function* (html: string) {
+const inlineLocalImages = Effect.fn("HtmlRender.inlineLocalImages")(function* (
+  html: string,
+  localImages: boolean,
+) {
   const fileSystem = yield* FileSystem.FileSystem;
   const references = findLocalImages(html);
+  // Decided on the exact references read below, before any file is touched.
+  if (!localImages && references.length > 0) {
+    return yield* new HtmlRenderLocalImagesDeniedError({
+      paths: [...new Set(references.map((reference) => reference.path))],
+    });
+  }
   const files = yield* Effect.forEach(
     [...new Set(references.map((reference) => reference.path))],
     (path) =>
@@ -722,12 +748,14 @@ const make = Effect.gen(function* () {
   };
 
   // The bootstrap goes in first so its head scan never runs over inlined image data.
-  const inline = (html: string) =>
-    inlineLocalImages(injectHtmlRenderBootstrap(html)).pipe(Effect.provideContext(services));
+  const inline = (html: string, localImages: boolean) =>
+    inlineLocalImages(injectHtmlRenderBootstrap(html), localImages).pipe(
+      Effect.provideContext(services),
+    );
 
-  const prepare = Effect.fn("HtmlRender.prepare")(function* (html: string) {
+  const prepare = Effect.fn("HtmlRender.prepare")(function* (html: string, localImages: boolean) {
     yield* rejectViewportHeight(html);
-    const inlined = yield* inline(html);
+    const inlined = yield* inline(html, localImages);
     if (inlined.missing.length > 0) {
       return yield* new HtmlRenderImagesNotFoundError({ paths: inlined.missing });
     }
@@ -746,6 +774,7 @@ const make = Effect.gen(function* () {
       input.standalone && theme
         ? exportHtmlRender(source, theme)
         : injectHtmlRenderBootstrap(source, theme),
+      input.localImages,
     ).pipe(Effect.provideContext(services));
     if (inlined.missing.length > 0)
       return yield* new HtmlRenderImagesNotFoundError({ paths: inlined.missing });
@@ -823,8 +852,8 @@ const make = Effect.gen(function* () {
     const appearance =
       requested?.appearance ?? input.appearance ?? viewerTheme?.appearance ?? "dark";
     const inlined = input.standalone
-      ? yield* inlineLocalImages(html).pipe(Effect.provideContext(services))
-      : yield* inline(html);
+      ? yield* inlineLocalImages(html, input.localImages).pipe(Effect.provideContext(services))
+      : yield* inline(html, input.localImages);
     const executable = yield* previewBrowser.executable;
     const baseTheme = htmlRenderTheme(
       appearance === "light" ? T3_CODE_LIGHT_THEME_COLORS : T3_CODE_DARK_THEME_COLORS,
@@ -874,6 +903,7 @@ const make = Effect.gen(function* () {
       html,
       title: input.title,
       height: 2000,
+      localImages: input.localImages,
       theme,
       standalone: true,
     });

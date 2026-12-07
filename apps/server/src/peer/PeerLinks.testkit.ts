@@ -204,28 +204,25 @@ export type ServedPeer = Effect.Success<ReturnType<typeof servePeer>>;
 export const layerLinkingEnvironment = <E = never>(
   descriptor: ExecutionEnvironmentDescriptor,
   secrets: typeof ServerSecretStore.layer = ServerSecretStore.layer,
+  database: Layer.Layer<
+    SqlClient.SqlClient,
+    E | Layer.Error<typeof Sqlite.layerMemory>
+  > = Sqlite.layerMemory,
+  settings = ServerSettings.layerTest({ linkedEnvironmentsEnabled: true }),
   {
     network = FetchHttpClient.layer,
     tailscale,
-    database = Sqlite.layerMemory,
   }: {
     readonly network?: Layer.Layer<HttpClient.HttpClient> | undefined;
     readonly tailscale?: Layer.Layer<ChildProcessSpawner.ChildProcessSpawner> | undefined;
-    readonly database?: Layer.Layer<
-      SqlClient.SqlClient,
-      E | Layer.Error<typeof Sqlite.layerMemory>
-    >;
   } = {},
 ) =>
   PeerMcpClient.layer.pipe(
     Layer.provideMerge(PeerLinks.layer),
-    Layer.provideMerge(ServerSettings.layerTest({ linkedEnvironmentsEnabled: true })),
+    Layer.provideMerge(settings),
     Layer.provideMerge(database),
-    Layer.provide(
-      tailscale === undefined
-        ? Layer.mergeAll(secrets, network)
-        : Layer.mergeAll(secrets, network, tailscale),
-    ),
+    Layer.provideMerge(secrets),
+    Layer.provide(tailscale === undefined ? network : Layer.mergeAll(network, tailscale)),
     // Peers here are served on 127.0.0.1, so only `localhost` stands for this machine.
     Layer.provide(Layer.succeed(PeerLinks.LoopbackHost, (host) => host === "localhost")),
     // Services that act for this environment, such as delegation, name it too.

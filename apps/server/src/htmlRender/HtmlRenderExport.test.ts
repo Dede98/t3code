@@ -130,20 +130,27 @@ describe("HTML export", () => {
       const fs = yield* FileSystem.FileSystem;
       const html = "<style>main{min-height:100dvh}</style><main>Page</main>";
       const published = yield* service
-        .publish({ threadId, title: "Page", height: 400, html })
+        .publish({ localImages: false, threadId, title: "Page", height: 400, html })
         .pipe(Effect.flip);
       expect(published._tag).toBe("HtmlRenderViewportHeightError");
-      const previewed = yield* service.preview({ threadId, html }).pipe(Effect.flip);
+      const previewed = yield* service
+        .preview({ localImages: false, threadId, html })
+        .pipe(Effect.flip);
       expect(previewed._tag).toBe("HtmlRenderViewportHeightError");
 
-      const exported = yield* service.exportPage({ threadId, title: "Page", html });
+      const exported = yield* service.exportPage({
+        localImages: false,
+        threadId,
+        title: "Page",
+        html,
+      });
       const saved = yield* fs.readFileString(exported.filePath);
       expect(saved).toContain("min-height:100dvh");
       expect(readHtmlRenderTheme(saved)).toEqual(theme);
       expect(saved).not.toContain("host-context-changed");
 
       const attachmentPreview = yield* service
-        .preview({ threadId, attachmentId: exported.htmlRender.attachmentId })
+        .preview({ localImages: false, threadId, attachmentId: exported.htmlRender.attachmentId })
         .pipe(Effect.flip);
       expect(attachmentPreview._tag).toBe("HtmlRenderViewportHeightError");
     }).pipe(Effect.provide(layerTest())),
@@ -156,11 +163,10 @@ describe("HTML export", () => {
       const directory = yield* fs.makeTempDirectoryScoped({ prefix: "t3-theme-image-" });
       const file = `${directory}/image.svg`;
       yield* fs.writeFileString(file, '<svg xmlns="http://www.w3.org/2000/svg"/>');
-      const output = yield* service.exportPage({
-        threadId,
-        title: "Custom page",
-        html: `<img src="${file}"><p>Data</p>`,
-      });
+      const page = { threadId, title: "Custom page", html: `<img src="${file}"><p>Data</p>` };
+      const denied = yield* service.exportPage({ ...page, localImages: false }).pipe(Effect.flip);
+      expect(denied._tag).toBe("HtmlRenderLocalImagesDeniedError");
+      const output = yield* service.exportPage({ ...page, localImages: true });
       const html = yield* fs.readFileString(output.filePath);
       expect(output.fileName).toBe("Custom page.html");
       expect(readHtmlRenderTheme(html)).toEqual(theme);
@@ -176,12 +182,14 @@ describe("HTML export", () => {
       const service = yield* HtmlRender.HtmlRender;
       const fs = yield* FileSystem.FileSystem;
       const published = yield* service.publish({
+        localImages: false,
         threadId,
         title: "Chart",
         height: 200,
         html: "<p>Chart</p>",
       });
       const output = yield* service.exportPage({
+        localImages: false,
         threadId,
         title: "Light chart",
         attachmentId: published.attachmentId,
@@ -198,7 +206,7 @@ describe("HTML export", () => {
     Effect.gen(function* () {
       const service = yield* HtmlRender.HtmlRender;
       const error = yield* service
-        .exportPage({ threadId, title: "Chart", html: "<p>Chart</p>" })
+        .exportPage({ localImages: false, threadId, title: "Chart", html: "<p>Chart</p>" })
         .pipe(Effect.flip);
       expect(error._tag).toBe("HtmlArtifactThemeMissingError");
     }).pipe(Effect.provide(layerTest({ captured: false }))),
@@ -216,6 +224,7 @@ describe("HTML export", () => {
         const service = yield* HtmlRender.HtmlRender;
         const fs = yield* FileSystem.FileSystem;
         const output = yield* service.exportPage({
+          localImages: false,
           threadId,
           title: "Chart",
           html: "<p>Chart</p>",
@@ -242,7 +251,13 @@ describe("HTML export", () => {
       const service = yield* HtmlRender.HtmlRender;
       const fs = yield* FileSystem.FileSystem;
       const config = yield* ServerConfig.ServerConfig;
-      const published = yield* service.publish({ threadId, title: "Chart", height: 200, html });
+      const published = yield* service.publish({
+        localImages: false,
+        threadId,
+        title: "Chart",
+        height: 200,
+        html,
+      });
       const stored = resolveAttachmentPathById({
         attachmentsDir: config.attachmentsDir,
         attachmentId: published.attachmentId,
@@ -266,7 +281,7 @@ describe("HTML export", () => {
           });
         });
       yield* service
-        .preview({ threadId, html: "<p>Chart</p>" })
+        .preview({ localImages: false, threadId, html: "<p>Chart</p>" })
         .pipe(Effect.ensuring(Effect.sync(() => capture.mockRestore())));
     }).pipe(
       Effect.provide(layerTest({ captured: false, earlier: true, executable: "unused-browser" })),
@@ -301,7 +316,7 @@ describe("HTML export", () => {
           });
         });
       yield* service
-        .preview({ threadId, html: "<p>Chart</p>" })
+        .preview({ localImages: false, threadId, html: "<p>Chart</p>" })
         .pipe(Effect.ensuring(Effect.sync(() => capture.mockRestore())));
       expect(captures).toBe(1);
     }).pipe(
@@ -315,6 +330,7 @@ describe("HTML export", () => {
       const service = yield* HtmlRender.HtmlRender;
       const fs = yield* FileSystem.FileSystem;
       const published = yield* service.publish({
+        localImages: false,
         threadId,
         title: "Chart",
         height: 200,
@@ -322,6 +338,7 @@ describe("HTML export", () => {
         theme,
       });
       const output = yield* service.exportPage({
+        localImages: false,
         threadId,
         title: "Chart",
         attachmentId: published.attachmentId,
@@ -338,7 +355,7 @@ describe("HTML export", () => {
         { attachmentId: "other-html" },
       ]) {
         const error = yield* service
-          .exportPage({ threadId, title: "Chart", ...source })
+          .exportPage({ localImages: false, threadId, title: "Chart", ...source })
           .pipe(Effect.flip);
         expect(error._tag).toBe("HtmlArtifactSourceError");
       }

@@ -21,6 +21,7 @@ import { McpSchema, McpServer } from "effect/ai";
 import * as ServerEnvironment from "../environment/ServerEnvironment.ts";
 import * as McpHttpServer from "../mcp/McpHttpServer.ts";
 import * as McpInvocationContext from "../mcp/McpInvocationContext.ts";
+import * as McpSignIn from "../mcpApps/McpSignIn.ts";
 import * as Orchestrator from "../orchestration-v2/Orchestrator.ts";
 import * as ThreadCommandExecutor from "../orchestration-v2/ThreadCommandExecutor.ts";
 import * as ThreadManagement from "../orchestration-v2/ThreadManagementService.ts";
@@ -449,6 +450,7 @@ function mcpLayer(options: { failWorkload?: boolean; deleted?: boolean } = {}) {
         Layer.mock(ThreadCommandExecutor.ThreadCommandExecutor)({}),
         Layer.mock(ProjectService.ProjectService)({}),
         Layer.mock(SecretRequests.SecretRequests)({}),
+        Layer.mock(McpSignIn.McpSignIn)({}),
       ),
     ),
   );

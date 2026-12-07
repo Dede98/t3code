@@ -40,7 +40,10 @@ import {
   unlockNotificationAudio,
 } from "../threadNotifications";
 import { resolveBackgroundThreadRequest } from "./backgroundThreadAnnouncement";
-import { resolveSidebarThreadStatus, type SidebarThreadStatus } from "./Sidebar.logic";
+import {
+  resolveThreadListStatus,
+  type ThreadListStatus,
+} from "@t3tools/client-runtime/state/thread-status";
 import {
   createThreadNotificationGate,
   isSnoozedForNotification,
@@ -53,7 +56,7 @@ interface NotificationState extends ThreadNotificationObservation {
   readonly raw: OrchestrationV2ThreadShell;
   readonly subagentRequest: PendingSubagentRequest | null;
   readonly thread: EnvironmentThreadShell;
-  readonly status: SidebarThreadStatus;
+  readonly status: ThreadListStatus;
 }
 
 type ToastId = ReturnType<typeof toastManager.add>;
@@ -75,14 +78,22 @@ export function startThreadNotifications(
 ): () => void {
   const pending = new Map<
     string,
-    { environmentId: EnvironmentId; threadId: ThreadId; close?: () => void }
+    {
+      environmentId: EnvironmentId;
+      threadId: ThreadId;
+      visitedAtMs: number;
+      // Native desktop notifications have no handle to close.
+      close?: () => void;
+    }
   >();
   const watched = new Map<EnvironmentId, WatchedEnvironment>();
+  let notificationSequence = 0;
 
+  const visitedAtMs = (thread: EnvironmentThreadShell) =>
+    thread.lastVisitedAt ? Date.parse(thread.lastVisitedAt) : Number.NEGATIVE_INFINITY;
   const trackNotification = (
     environmentId: EnvironmentId,
-    threadId: ThreadId,
-    tag: string,
+    thread: EnvironmentThreadShell,
     close?: () => void,
   ) => {
     // Native desktop notifications resolve async; drop ones whose environment is gone.
@@ -90,8 +101,23 @@ export function startThreadNotifications(
       close?.();
       return;
     }
+    const tag = threadNotificationTag(environmentId, thread.id);
     pending.get(tag)?.close?.();
-    pending.set(tag, { environmentId, threadId, ...(close ? { close } : {}) });
+    pending.set(tag, {
+      environmentId,
+      threadId: thread.id,
+      visitedAtMs: visitedAtMs(thread),
+      ...(close ? { close } : {}),
+    });
+    setNotificationBadge(pending.size);
+  };
+  // Visits are only recorded while a window is focused, so a later visit means another client read it.
+  const closeVisitedPending = (environmentId: EnvironmentId, thread: EnvironmentThreadShell) => {
+    const tag = threadNotificationTag(environmentId, thread.id);
+    const entry = pending.get(tag);
+    if (entry === undefined || !(visitedAtMs(thread) > entry.visitedAtMs)) return;
+    entry.close?.();
+    pending.delete(tag);
     setNotificationBadge(pending.size);
   };
   // Toast ids by thread key, so hiding or opening a thread, or removing its environment, closes them.
@@ -247,11 +273,7 @@ export function startThreadNotifications(
             !document.hasFocus() &&
             hasDesktopNotifications(getClientSettings().notificationMode)
           ) {
-            trackNotification(
-              environmentId,
-              thread.id,
-              threadNotificationTag(environmentId, thread.id),
-            );
+            trackNotification(environmentId, thread);
           }
         })
         .catch(() => undefined);
@@ -259,15 +281,19 @@ export function startThreadNotifications(
     }
     if (isFocused || typeof Notification === "undefined" || Notification.permission !== "granted")
       return;
+    const windows = isWindowsPlatform(navigator.platform);
+    const tag = threadNotificationTag(environmentId, thread.id);
     try {
       const notification = new Notification(title, {
         body: thread.title,
-        tag: threadNotificationTag(environmentId, thread.id),
+        // Windows closes a toast that reuses a tag as soon as it shows, so its click never fires;
+        // trackNotification closes the thread's previous one instead.
+        tag: windows ? `${tag}-${(notificationSequence += 1)}` : tag,
         silent: true,
         // Windows drops clicks after a toast moves into Notification Center.
-        requireInteraction: kind === "completion" && isWindowsPlatform(navigator.platform),
+        requireInteraction: kind === "completion" && windows,
       });
-      trackNotification(environmentId, thread.id, notification.tag, () => notification.close());
+      trackNotification(environmentId, thread, () => notification.close());
       notification.addEventListener("click", () => {
         notification.close();
         window.focus();
@@ -316,7 +342,7 @@ export function startThreadNotifications(
         continue;
       }
       const thread = presentThreadShell(environmentId, rawThread, subagentRequest);
-      let status = resolveSidebarThreadStatus(thread);
+      let status = resolveThreadListStatus(thread);
       if (status === "ready" && thread.latestRun?.status === "failed") status = "failed";
       const needsAttention =
         status === "input" ||
@@ -349,6 +375,7 @@ export function startThreadNotifications(
       };
       next.set(thread.id, state);
       changed.push([prior, state]);
+      closeVisitedPending(environmentId, thread);
     }
     entry.reconnecting = false;
     entry.previous = next;

@@ -33,7 +33,10 @@ in**. Your browser opens the server's sign-in page.
 - If the authorization server does not let clients register themselves, enter a client ID
   registered there under **Advanced**. It must accept `http://127.0.0.1` redirect URIs on any port.
 - In `settings.json` this is `"t3OAuth": {}` on the server, with optional `clientId` and `scopes`.
-  It is separate from `oauth`, where Claude and Codex sign in themselves.
+  It is separate from `oauth`, where Claude and Codex sign in themselves, or T3 Code does with
+  [the MCP gateway](./tools.md) on.
+- A server signed in to here is left out of the MCP gateway and of **Settings → Tools**, so it
+  never holds two sign-ins. Keep managing it on this page.
 - It needs an HTTPS URL written out in full: `${NAME}` variables are not filled in for a server T3
   Code signs in to, and the sign-in belongs to the environment's entry, not to a project's.
 

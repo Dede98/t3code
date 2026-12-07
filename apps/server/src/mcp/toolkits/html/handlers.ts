@@ -20,12 +20,18 @@ const INVALID_PAGE_ERRORS = new Set([
 
 const toFailure = (error: { readonly _tag: string; readonly message: string }) =>
   new OrchestratorMcpFailure({
-    code: INVALID_PAGE_ERRORS.has(error._tag) ? "invalid_request" : "orchestration_error",
+    code:
+      error._tag === "HtmlRenderLocalImagesDeniedError"
+        ? "capability_denied"
+        : INVALID_PAGE_ERRORS.has(error._tag)
+          ? "invalid_request"
+          : "orchestration_error",
     message: error.message,
   });
 
-// The server reads the file for the caller, so only a thread that reads files without asking may
-// pass a path; a supervised thread passes the HTML its provider already let it read.
+// The server reads the file, and each local image the page names, for the caller, so only a thread
+// that reads files without asking may pass a path or name a local image; a supervised thread
+// passes the HTML and image data its provider already let it read.
 const pageSource = Effect.fn("HtmlToolkit.pageSource")(function* (input: {
   readonly html?: string | undefined;
   readonly path?: string | undefined;
@@ -40,16 +46,17 @@ const pageSource = Effect.fn("HtmlToolkit.pageSource")(function* (input: {
         "Pass exactly one page source: html, path, or (where accepted) a thread attachmentId.",
     });
   }
-  if (html !== undefined) return { html } satisfies HtmlRender.HtmlRenderSource;
-  if (attachmentId !== undefined) return { attachmentId } satisfies HtmlRender.HtmlRenderSource;
   const { limits } = yield* loadCaller();
-  if (path === undefined || limits.runtimeMode !== "full-access") {
+  const localImages = limits.runtimeMode === "full-access";
+  if (html !== undefined) return { html, localImages };
+  if (attachmentId !== undefined) return { attachmentId, localImages };
+  if (path === undefined || !localImages) {
     return yield* new OrchestratorMcpFailure({
       code: "capability_denied",
       message: "Pass html instead of path: only full-access threads may pass a path.",
     });
   }
-  return { path } satisfies HtmlRender.HtmlRenderSource;
+  return { path, localImages };
 });
 
 const handlers = {

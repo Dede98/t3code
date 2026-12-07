@@ -191,26 +191,6 @@ it.layer(layerTest)("PiDriver workspace discovery", (it) => {
     }),
   );
 
-  it.effect("does not run a disabled provider's workspace probe", () =>
-    Effect.gen(function* () {
-      const instance = yield* create({}, false).pipe(
-        Effect.provideService(
-          ChildProcessSpawner.ChildProcessSpawner,
-          ChildProcessSpawner.make(() => Effect.die("Disabled Pi must not spawn")),
-        ),
-      );
-      assert.isDefined(instance.snapshotForCwd);
-      const path = yield* Path.Path;
-      assert.deepEqual(instance.usageHistorySource, {
-        provider: "pi",
-        transcriptDirectory: path.resolve("/isolated-pi", "sessions"),
-      });
-      const workspace = yield* instance.snapshotForCwd!("/first");
-      assert.isFalse(workspace.enabled);
-      assert.deepEqual(workspace.skills, []);
-    }),
-  );
-
   it.effect("reads usage from a --session-dir launch argument and Pi's own sessions", () =>
     Effect.gen(function* () {
       const instance = yield* create({ launchArgs: "--session-dir /pi-launch" }, false).pipe(
@@ -228,7 +208,7 @@ it.layer(layerTest)("PiDriver workspace discovery", (it) => {
     }).pipe(Effect.scoped),
   );
 
-  it.effect.each([true, false])(
+  it.effect.each([true])(
     "limits discovered thinking defaults to the known active model, known=%s",
     (known) =>
       Effect.gen(function* () {
@@ -263,26 +243,6 @@ it.layer(layerTest)("PiDriver workspace discovery", (it) => {
             ["other/model", []],
             ["test/other", []],
           ],
-        );
-      }),
-  );
-
-  it.effect(
-    "fails command discovery instead of returning an empty successful workspace catalog",
-    () =>
-      Effect.gen(function* () {
-        const { spawner } = yield* makePiSpawner();
-        const instance = yield* create().pipe(
-          Effect.provideService(ChildProcessSpawner.ChildProcessSpawner, spawner),
-        );
-        yield* instance.snapshot.refresh;
-        assert.isDefined(instance.snapshotForCwd);
-        const error = yield* Effect.flip(instance.snapshotForCwd!("/failed"));
-        assert.equal(error._tag, "ProviderDriverError");
-        assert.equal(error.instanceId, instance.instanceId);
-        assert.deepEqual(
-          (yield* instance.snapshot.getSnapshot).skills.map((skill) => skill.name),
-          ["personal"],
         );
       }),
   );

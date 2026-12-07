@@ -1,4 +1,3 @@
-import { claimThreadOpen } from "@t3tools/client-runtime/state/thread-search";
 import { EnvironmentId, type ScopedThreadRef, ThreadId } from "@t3tools/contracts";
 import * as Effect from "effect/Effect";
 import { Atom } from "effect/reactivity";
@@ -48,9 +47,7 @@ const shellAtom = Atom.family((_key: string) => Atom.make<unknown>(null).pipe(At
 
 const NOW = Date.parse("2026-01-04T00:00:00.000Z");
 const ENVIRONMENT = EnvironmentId.make("environment-visit-watermark");
-const threadA: ScopedThreadRef = { environmentId: ENVIRONMENT, threadId: ThreadId.make("a") };
 const threadB: ScopedThreadRef = { environmentId: ENVIRONMENT, threadId: ThreadId.make("b") };
-// Its own thread: the module-level tracker still throttles the thread the first test visited.
 const threadD: ScopedThreadRef = { environmentId: ENVIRONMENT, threadId: ThreadId.make("d") };
 
 function setShell(ref: ScopedThreadRef, updatedAt: string) {
@@ -68,35 +65,6 @@ function visitedThreadIds() {
     ([, input]) => (input as { input: { threadId: string } }).input.threadId,
   );
 }
-
-it("records the visit of the next thread at once after switching threads", async () => {
-  setup(threadA);
-  setShell(threadA, "2026-01-02T00:00:00.000Z");
-  setShell(threadB, "2026-01-03T00:00:00.000Z");
-  using _focus = vi.spyOn(document, "hasFocus").mockReturnValue(true);
-  using _timers = fakeTimers();
-  vi.setSystemTime(NOW);
-
-  await using screen = await render(
-    <AppAtomRegistryProvider>
-      <ThreadVisitWatermark threadRef={threadA} />
-    </AppAtomRegistryProvider>,
-  );
-  expect(visitedThreadIds()).toEqual(["a"]);
-
-  mocks.routeParams = { environmentId: threadB.environmentId, threadId: threadB.threadId };
-  // A palette pick already sent B's open with its query, so B's visit is a plain watermark advance.
-  claimThreadOpen(threadB.environmentId, threadB.threadId, NOW);
-  await screen.rerender(
-    <AppAtomRegistryProvider>
-      <ThreadVisitWatermark threadRef={threadB} />
-    </AppAtomRegistryProvider>,
-  );
-
-  // Thread A's throttle must not hold back B's first watermark: leaving B
-  // within the throttle window would otherwise keep it unread.
-  expect(visitedThreadIds()).toEqual(["a", "b"]);
-});
 
 it("records no visit for a background thread until it is the routed thread", async () => {
   setup(threadB);
