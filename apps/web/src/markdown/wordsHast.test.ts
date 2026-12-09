@@ -7,6 +7,7 @@ import {
   wordsHast,
   type WordsHastOptions,
 } from "./wordsHast";
+import { splitMarkdown } from "@t3tools/shared/markdownChunks";
 
 const ASSISTANT: WordsHastOptions = {
   math: false,
@@ -94,6 +95,25 @@ describe("wordsHast", () => {
     const markdown = "one\ntwo **three\nfour**\n\n- item\n  next\n  - sub\n\n```\nkept\nlines\n```";
     expect(wordsHtml(markdown, { breaks: true })).toBe(
       '<p dir="ltr">one<br>\ntwo <strong>three<br>\nfour</strong></p>\n<ul dir="ltr">\n<li>item<br>\nnext\n<ul>\n<li>sub</li>\n</ul>\n</li>\n</ul>\n<pre><code>kept\nlines\n</code></pre>',
+    );
+    // An underlined heading written over two lines keeps both, as remark-breaks broke them.
+    expect(wordsHtml("Plan for today\nthen tomorrow\n===", { breaks: true })).toBe(
+      '<h1 id="user-content-plan-for-todaythen-tomorrow" dir="ltr">Plan for today<br>\nthen tomorrow</h1>',
+    );
+    // A heading tag named in code leaves the heading Markdown, raw HTML escaped or not.
+    for (const escapeHtml of [false, true]) {
+      expect(
+        wordsHtml("Plan for today\nthen tomorrow\n===\n\nUse `<h2>` here.", {
+          breaks: true,
+          escapeHtml,
+        }),
+      ).toContain("Plan for today<br>");
+    }
+    // Without breaks a heading keeps main's lines, images included.
+    expect(wordsHtml("Caption\n![x](u)\n===")).not.toContain("<br>");
+    // A raw HTML heading keeps its lines as written.
+    expect(wordsHtml("<div>\n<h2>\n  Summary\n</h2>\n</div>", { breaks: true })).toBe(
+      '<div dir="ltr">\n<h2 id="user-content-summary">\n  Summary\n</h2>\n</div>',
     );
     const rawHtml =
       '<p align="center">\n  <img src="https://x.dev/a.png" width="400">\n</p>\n\n<ul>\n<li>\none\ntwo\n</li>\n</ul>';
@@ -320,5 +340,26 @@ describe("wordsHast", () => {
     );
     expect(html).not.toMatch(/onload|javascript|position|<a |<script/);
     expect(html).toContain('aria-label="y"');
+  });
+});
+
+// The chunked file preview collects footnote references itself; they must match what Words links.
+describe("chunked footnote references", () => {
+  it.each([
+    ["a newline-opened $$ whose closer carries text", "$$\nx [^hidden]\n$$ text [^note]"],
+    ["multiline $$ math whose closer carries text", "$$x [^hidden]\ny$$ text [^note]"],
+  ])("match the rendered document: %s", (_name, body) => {
+    const text = `${body}\n\n${"filler paragraph text.\n\n".repeat(200)}See[^note].\n\n[^hidden]: hidden\n[^note]: note\n`;
+    const html = wordsHtml(text, { math: true });
+    const labels = new Map(
+      Array.from(html.matchAll(/id="user-content-user-content-fn-(\d+)">\s*<p>(\w+)/g), (m) => [
+        m[1],
+        m[2],
+      ]),
+    );
+    const rendered = Array.from(html.matchAll(/href="#user-content-fn-(\d+)"/g), (m) =>
+      labels.get(m[1]),
+    );
+    expect(splitMarkdown(text).footnotes?.chunkRefs.flat()).toEqual(rendered);
   });
 });
