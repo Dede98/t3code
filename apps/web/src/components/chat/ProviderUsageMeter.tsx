@@ -1,11 +1,12 @@
 import type { EnvironmentId, ServerProvider, UsageLimitSourceSnapshots } from "@t3tools/contracts";
 import { Link } from "@tanstack/react-router";
-import { remainingPercent } from "@t3tools/shared/usageLimits";
+import { remainingPercent, usageLimitDisplayPercent } from "@t3tools/shared/usageLimits";
 import { limitsNotice } from "@t3tools/shared/usageLimitsCopy";
 import { T, useGT, useMessages } from "gt-react";
 import { GaugeIcon } from "lucide-react";
 import { useState } from "react";
 
+import { useClientSettings } from "../../hooks/useSettings";
 import { serverEnvironment } from "../../state/server";
 import { useAtomCommand } from "../../state/use-atom-command";
 import { LimitWindows, ResetCredits } from "../usage/UsageLimits";
@@ -52,11 +53,18 @@ export function ProviderUsageMeter(props: {
   const checkedAt =
     (limits && ownNotice === null ? limits.checkedAt : quotaAccounts[0]?.checkedAt) ??
     limits?.checkedAt;
+  const showUsed = useClientSettings((settings) => settings.usageLimitsShowUsed);
+  const percent = primary ? usageLimitDisplayPercent(remainingPercent(primary), showUsed) : 0;
+  const named = primary !== null && primary.usedPercent > 90;
   const label = !primary
     ? gt`Limits -`
-    : primary.usedPercent > 90
-      ? gt`${{ label: primary.label }} ${{ percent: remainingPercent(primary) }}% left`
-      : gt`${{ percent: remainingPercent(primary) }}% left`;
+    : showUsed
+      ? named
+        ? gt`${{ label: primary.label }}: ${{ used: percent }}% used`
+        : gt`${{ used: percent }}% used`
+      : named
+        ? gt`${{ label: primary.label }} ${{ percent }}% left`
+        : gt`${{ percent }}% left`;
 
   if (!hasUsageMeter(props.provider, hasQuotas)) return null;
 

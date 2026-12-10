@@ -5,7 +5,7 @@ import type {
   ServerProviderUsageWindow,
   UsageLimitSourceSnapshots,
 } from "@t3tools/contracts";
-import { remainingPercent } from "@t3tools/shared/usageLimits";
+import { remainingPercent, usageLimitDisplayPercent } from "@t3tools/shared/usageLimits";
 import { formatResetsIn } from "@t3tools/shared/usageLimitsCopy";
 import { msg } from "gt-react";
 
@@ -82,12 +82,22 @@ export function getProviderUsageAttention(
   limits: ServerProviderUsageLimits | undefined,
   now: number = Date.now(),
   resolve: MessageResolver = m,
+  showUsed = false,
 ): ProviderUsageAttention | null {
   const window = selectPrimaryUsageWindow(limits, now);
   if (!window || window.usedPercent <= 90) return null;
   const label = window.label;
   const percent = remainingPercent(window);
   const reset = formatResetsIn(window, now, resolve);
+  if (showUsed) {
+    const used = usageLimitDisplayPercent(percent, true);
+    const text = resolve(msg`${{ label }}: ${{ used }}% used`);
+    return {
+      severity: "warning",
+      label: text,
+      reason: reset ? resolve(msg`${{ label }}: ${{ used }}% used, ${{ resetsIn: reset }}`) : text,
+    };
+  }
   return {
     severity: "warning",
     label: resolve(msg`${{ label }} ${{ percent }}% left`),

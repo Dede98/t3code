@@ -59,6 +59,7 @@ import {
   shortcutLabelForCommand,
 } from "../../keybindings";
 import {
+  useClientSettings,
   useEnvironmentModelPreferences,
   useToggleEnvironmentModelFavorite,
 } from "~/hooks/useSettings";
@@ -496,10 +497,16 @@ export const ModelPickerContent = memo(function ModelPickerContent(props: {
   );
   const serverKeybindings = useAtomValue(primaryServerKeybindingsAtom);
   const keybindings = providedKeybindings ?? serverKeybindings;
+  const showUsedLimits = useClientSettings((settings) => settings.usageLimitsShowUsed);
   const usageAttentionByInstance = (() => {
     const attentionByInstance = new Map<ProviderInstanceId, ProviderUsageAttention>();
     for (const provider of props.providerStatuses ?? []) {
-      const attention = getProviderUsageAttention(provider.usageLimits, undefined, messages);
+      const attention = getProviderUsageAttention(
+        provider.usageLimits,
+        undefined,
+        messages,
+        showUsedLimits,
+      );
       if (attention) attentionByInstance.set(provider.instanceId, attention);
     }
     return attentionByInstance;

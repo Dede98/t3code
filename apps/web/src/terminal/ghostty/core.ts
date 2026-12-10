@@ -1,10 +1,5 @@
-import {
-  type GhosttyKeyboardLayoutMap,
-  ghosttyConsumedMods,
-  ghosttyKeyForEvent,
-  ghosttyUnshiftedCodepoint,
-  loadGhosttyKeyboardLayoutMap,
-} from "./keyCodes";
+import { ghosttyConsumedMods, ghosttyKeyForEvent, ghosttyUnshiftedCodepoint } from "./keyCodes";
+import { getKeyboardLayoutMap } from "../../keyboardLayout";
 import { GhosttyRuntime, loadGhosttyRuntime } from "./runtime";
 
 const GHOSTTY_SUCCESS = 0;
@@ -110,6 +105,11 @@ const CELL_QUERY = {
   size: 60,
 } as const;
 
+const STYLE_COLOR_TAG = {
+  palette: 1,
+  rgb: 2,
+} as const;
+
 const RAW_CELL_DATA = {
   wide: 3,
 } as const;
@@ -146,6 +146,8 @@ export interface GhosttyCell {
   readonly strikethrough: boolean;
   readonly overline: boolean;
   readonly underline: boolean;
+  /** Set by SGR 58; underlines otherwise use the foreground. */
+  readonly underlineColor?: GhosttyColor;
   readonly selected: boolean;
 }
 
@@ -311,20 +313,17 @@ export class GhosttyTerminalCore {
   private graphemeCapacity = 0;
   private codepointBuffer = 0;
   private style = 0;
-  private palette = 0;
   private cellQuery = 0;
   private scrollbar = 0;
   private rows: GhosttyRow[] = [];
+  // Read at most once per snapshot, only when a dirty cell needs a palette color.
+  private palette: Uint8Array | null = null;
   // Defaults the cached rows resolved; Ghostty marks no row dirty when OSC 10/11 change them.
   private rowColors: Pick<GhosttySnapshot, "foreground" | "background"> | null = null;
   private disposed = false;
-  private keyboardLayoutMap: GhosttyKeyboardLayoutMap | undefined;
 
   private constructor(runtime: GhosttyRuntime) {
     this.runtime = runtime;
-    void loadGhosttyKeyboardLayoutMap().then((layoutMap) => {
-      if (!this.disposed) this.keyboardLayoutMap = layoutMap;
-    });
   }
 
   static async create(
@@ -426,7 +425,6 @@ export class GhosttyTerminalCore {
     this.scratch = this.runtime.alloc(16);
     this.codepointBuffer = this.runtime.alloc(CODEPOINT_BUFFER_BYTES);
     this.style = this.runtime.alloc(this.runtime.layout("GhosttyStyle").size);
-    this.palette = this.runtime.alloc(PALETTE_BYTES);
     this.cellQuery = this.runtime.alloc(CELL_QUERY.size);
     const queryView = this.runtime.memoryDataView();
     const cellFields = [
@@ -681,7 +679,7 @@ export class GhosttyTerminalCore {
     this.runtime.call(
       "ghostty_key_event_set_unshifted_codepoint",
       this.keyEvent,
-      ghosttyUnshiftedCodepoint(event, this.keyboardLayoutMap),
+      ghosttyUnshiftedCodepoint(event, getKeyboardLayoutMap()),
     );
 
     const text = event.key.length === 1 ? event.key : "";
@@ -1013,16 +1011,8 @@ export class GhosttyTerminalCore {
     }
 
     const dirtyRows = new Set<number>();
+    this.palette = null;
     if (dirty !== 0) {
-      this.assertSuccess(
-        "ghostty_render_state_get(palette)",
-        this.runtime.call(
-          "ghostty_render_state_get",
-          this.renderState,
-          RENDER_DATA.palette,
-          this.palette,
-        ),
-      );
       this.assertSuccess(
         "ghostty_render_state_get(row iterator)",
         this.runtime.call(
@@ -1159,7 +1149,6 @@ export class GhosttyTerminalCore {
       this.runtime.call("ghostty_terminal_free", this.terminal);
     }
     if (this.style) this.runtime.free(this.style, this.runtime.layout("GhosttyStyle").size);
-    if (this.palette) this.runtime.free(this.palette, PALETTE_BYTES);
     if (this.cellQuery) this.runtime.free(this.cellQuery, CELL_QUERY.size);
     if (this.scrollbar) {
       this.runtime.free(this.scrollbar, this.runtime.layout("GhosttyTerminalScrollbar").size);
@@ -1347,11 +1336,15 @@ export class GhosttyTerminalCore {
       }
       const foregroundPaletteIndex = this.stylePaletteIndex(inverse ? "bg_color" : "fg_color");
       if (bold && foregroundPaletteIndex !== null && foregroundPaletteIndex < 8) {
-        foreground = this.paletteColor(foregroundPaletteIndex + 8);
+        foreground = this.paletteColor(foregroundPaletteIndex + 8) ?? foreground;
       }
       if ((flags & STYLE_FLAG.faint) !== 0) {
         foreground = blend(foreground, background);
       }
+      const underline = (flags & STYLE_FLAG.underline) !== 0;
+      const underlineColor = underline
+        ? this.styleColor(this.style + styleFields.underline_color!.offset)
+        : undefined;
       cells.push({
         text,
         wide,
@@ -1362,7 +1355,8 @@ export class GhosttyTerminalCore {
         invisible: (flags & STYLE_FLAG.invisible) !== 0,
         strikethrough: (flags & STYLE_FLAG.strikethrough) !== 0,
         overline: (flags & STYLE_FLAG.overline) !== 0,
-        underline: (flags & STYLE_FLAG.underline) !== 0,
+        underline,
+        ...(underlineColor && { underlineColor }),
         selected,
       });
     }
@@ -1521,6 +1515,32 @@ export class GhosttyTerminalCore {
     return result === GHOSTTY_SUCCESS ? this.readColor(this.scratch) : fallback;
   }
 
+  /** Resolves a GhosttyStyleColor; NONE yields undefined. */
+  private styleColor(pointer: number): GhosttyColor | undefined {
+    const tag = this.runtime.memoryDataView().getUint8(pointer);
+    if (tag === STYLE_COLOR_TAG.rgb) return this.readColor(pointer + 1);
+    if (tag !== STYLE_COLOR_TAG.palette) return undefined;
+    return this.paletteColor(this.runtime.memoryDataView().getUint8(pointer + 1));
+  }
+
+  private paletteColor(index: number): GhosttyColor | undefined {
+    if (this.palette === null) {
+      const palette = this.runtime.alloc(PALETTE_BYTES);
+      const result = this.runtime.call(
+        "ghostty_render_state_get",
+        this.renderState,
+        RENDER_DATA.palette,
+        palette,
+      );
+      this.palette =
+        result === GHOSTTY_SUCCESS ? this.runtime.bytes(palette, PALETTE_BYTES).slice() : null;
+      this.runtime.free(palette, PALETTE_BYTES);
+      if (this.palette === null) return undefined;
+    }
+    const [r = 0, g = 0, b = 0] = this.palette.subarray(index * 3, index * 3 + 3);
+    return { r, g, b };
+  }
+
   private readColor(pointer: number): GhosttyColor {
     const view = this.runtime.memoryDataView();
     return {
@@ -1528,10 +1548,6 @@ export class GhosttyTerminalCore {
       g: view.getUint8(pointer + 1),
       b: view.getUint8(pointer + 2),
     };
-  }
-
-  private paletteColor(index: number): GhosttyColor {
-    return this.readColor(this.palette + index * 3);
   }
 
   private stylePaletteIndex(fieldName: "fg_color" | "bg_color"): number | null {

@@ -47,6 +47,9 @@ describe("composer limits", () => {
       severity: "warning",
       label: "Weekly 1% left",
     });
+    expect(
+      getProviderUsageAttention(limits([session, critical]), now, undefined, true),
+    ).toMatchObject({ label: "Weekly: 99% used" });
   });
   it("warns without asserting rejection for an exhausted general or scoped quota", () => {
     for (const window of [session, { ...weekly, id: "weekly_scoped_fable_5", label: "Fable 5" }]) {
