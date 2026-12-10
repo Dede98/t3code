@@ -342,10 +342,7 @@ it.layer(Layer.merge(NodeServices.layer, NodeCrypto.layerDigest))("migrate-dev-d
       const migrated = yield* withDatabase(result.databasePath, history);
       assert.deepStrictEqual(migrated.slice(0, original.length), original);
       assert.deepStrictEqual(yield* withDatabase(source, history), original);
-      assert.deepStrictEqual(
-        result.projects.map(({ threads }) => threads),
-        [3],
-      );
+      assert.deepStrictEqual(result.projects.map(({ threads }) => threads).toSorted(), [2, 3]);
     }),
   );
 
