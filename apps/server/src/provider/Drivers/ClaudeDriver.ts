@@ -590,6 +590,7 @@ export const ClaudeDriver: ProviderDriver<ClaudeSettings, ClaudeDriverEnv, Path.
       orchestrationAdapter,
       textGeneration,
       usageHistorySource: { provider: "claude", transcriptDirectory },
+      investigatesCheckout: true,
       consumeResetCredit,
       auth,
     } satisfies ProviderInstance;

@@ -6,6 +6,7 @@ import {
 } from "@t3tools/contracts";
 import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
+import * as Scope from "effect/Scope";
 import * as Stream from "effect/Stream";
 import * as Option from "effect/Option";
 import * as Path from "effect/Path";
@@ -41,6 +42,7 @@ export const makeManagedCodexProvider = Effect.fn("makeManagedCodexProvider")(fu
   const fileSystem = yield* FileSystem.FileSystem;
   const host = yield* ProviderHost.ProviderHost;
   const path = yield* Path.Path;
+  const providerScope = yield* Scope.Scope;
   const runtime = yield* makeCodexManagedRuntime({
     instanceId,
     enabled,
@@ -133,7 +135,7 @@ export const makeManagedCodexProvider = Effect.fn("makeManagedCodexProvider")(fu
             undefined,
             effective.environment,
             managedAuth,
-          );
+          ).pipe(Effect.provideService(Scope.Scope, providerScope));
           const credentials = yield* runtime.auth.access;
           // Another server can replace the saved profile while the native probe runs.
           // Never send that account's token with the launch profile's catalog labels.
@@ -307,6 +309,7 @@ export const makeManagedCodexProvider = Effect.fn("makeManagedCodexProvider")(fu
       provider: "codex",
       transcriptDirectory: path.join(runtime.homeLayout.sharedHomePath, "sessions"),
     },
+    investigatesCheckout: true,
     auth: runtime.auth.controller,
     snapshotForCwd: (cwd: string) =>
       enabled

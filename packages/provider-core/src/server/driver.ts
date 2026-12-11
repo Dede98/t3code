@@ -78,6 +78,8 @@ export interface ProviderInstance {
   readonly textGeneration: ProviderTextGeneration;
   /** Local transcript root used by the cross-environment Usage History scan. */
   readonly usageHistorySource?: ProviderUsageHistorySource | undefined;
+  /** Its text generation can investigate a checkout read-only, which review guides need. */
+  readonly investigatesCheckout?: boolean;
   readonly auth?: ProviderAuthController;
   readonly acpSessionManagement?: {
     readonly listSessions: (input: {

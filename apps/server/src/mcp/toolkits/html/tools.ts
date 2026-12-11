@@ -21,12 +21,10 @@ const Theme = Schema.optional(HtmlThemeSnapshot).annotate({
     "Normally omitted: use the requesting client's captured theme. Supply concrete variables only when the user explicitly chose another palette.",
 });
 
-const Html = Schema.String.check(Schema.isMinLength(1), Schema.isMaxLength(512_000)).annotate({
-  description: "Inline HTML.",
-});
+const Html = Schema.String.check(Schema.isMinLength(1), Schema.isMaxLength(512_000));
 
 const HtmlPath = Schema.String.annotate({
-  description: "Absolute .html file path.",
+  description: "Absolute path to a full HTML document, not a fragment.",
 });
 
 const PAGE_RULES =

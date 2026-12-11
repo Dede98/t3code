@@ -98,6 +98,8 @@ const forkLedgerAfterFoundation: ReadonlyArray<readonly [number, string]> = [
   [132, "WorkflowRunResultPreviews"],
   [133, "DropCommandReceiptSequenceIndex"],
   [134, "StripStoredToolOutputImageBytes"],
+  [135, "RefreshLinkLabelSearchText"],
+  [136, "ScheduledTaskGateScript"],
 ];
 const encodeJson = Schema.encodeEffect(Schema.fromJsonString(Schema.Unknown));
 
