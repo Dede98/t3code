@@ -29,6 +29,7 @@ import * as ProviderInstanceRegistry from "../provider/ProviderInstanceRegistry.
 import * as ProviderInstanceRegistryMutator from "../provider/ProviderInstanceRegistryMutator.ts";
 import * as ProviderRegistry from "../provider/ProviderRegistry.ts";
 import * as ProviderRegistryRebuildBarrier from "../provider/ProviderRegistryRebuildBarrier.ts";
+import * as ServerSettings from "../serverSettings.ts";
 import * as SecretCheck from "./SecretCheck.ts";
 
 const FAKE_KIND = SecretProviderKind.make("fake");
@@ -190,6 +191,7 @@ const layerTest = Layer.mergeAll(
   ModelManifest.layerTest,
   ProviderLatestVersions.layer,
   ProviderRegistryRebuildBarrier.layer,
+  ServerSettings.layerTest(),
   Layer.succeed(
     HttpClient.HttpClient,
     HttpClient.make((request) =>

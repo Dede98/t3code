@@ -222,7 +222,7 @@ export class HtmlArtifactThemeMissingError extends Schema.TaggedError<HtmlArtifa
 }
 export class HtmlArtifactSourceError extends Schema.TaggedError<HtmlArtifactSourceError>()(
   "HtmlArtifactSourceError",
-  {},
+  { cause: Schema.optional(Schema.Defect()) },
 ) {
   override get message() {
     return "Supply HTML, an .html path, or an HTML attachment from this thread.";
@@ -708,7 +708,7 @@ const make = Effect.gen(function* () {
     if (!filePath) return yield* new HtmlArtifactSourceError({});
     return yield* fileSystem
       .readFileString(filePath)
-      .pipe(Effect.mapError(() => new HtmlArtifactSourceError({})));
+      .pipe(Effect.mapError((cause) => new HtmlArtifactSourceError({ cause })));
   });
 
   const readPageFile = Effect.fn("HtmlRender.readPageFile")(function* (filePath: string) {

@@ -1,9 +1,4 @@
-// @effect-diagnostics globalDate:off
-/**
- * Pure folding of transcript records into `(source, day, hourStart?, provider, model)` buckets.
- * Raw `Date` construction is allowed because `Intl.DateTimeFormat` needs one to resolve a
- * wall-clock day in an IANA zone; nothing here reads the clock.
- */
+// oxlint-disable effecttsgo/global-date -- pure aggregation that formats record timestamps with Date and Intl; it never reads the current time
 import type {
   UsageBucket,
   UsageCategoryCost,

@@ -277,7 +277,12 @@ export function startThreadNotifications(
     if (!hasDesktopNotifications(mode)) return;
     const isFocused = document.visibilityState === "visible" && document.hasFocus();
     if (window.desktopBridge) {
-      if (isFocused && active.environmentId === environmentId && active.threadId === thread.id)
+      if (
+        isFocused &&
+        active.environmentId === environmentId &&
+        active.threadId === thread.id &&
+        !isThreadPoppedOut(threadRef)
+      )
         return;
       const desktopKind: DesktopNotificationKind =
         kind === "completion"
@@ -414,7 +419,9 @@ export function startThreadNotifications(
       entry.gate.observe(state.thread.id, prior, state, {
         archived: state.thread.archivedAt !== null,
         quiet:
-          state.raw.latestRunStopRequested === true || !inProjectScope(environmentId, state.thread),
+          state.raw.latestRunStopRequested === true ||
+          state.raw.latestRunQuiet === true ||
+          !inProjectScope(environmentId, state.thread),
         snoozed: isSnoozedForNotification(state.thread, state.completedAt, now),
       });
     }

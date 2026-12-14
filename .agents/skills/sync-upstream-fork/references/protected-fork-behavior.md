@@ -82,8 +82,18 @@ changes the area:
 - Migration lineages (`Migrations.ts`): the fork's `ClaudeSessionStore` slot shifts upstream ids by
   one. Upstream migrations after 080 go in `laterUpstreamMigrationEntries` only (one line per
   migration); every lineage appends them shifted, and `upstreamHeadMigrationEntries` adopts official
-  databases at any later head. Upstream's preflight (`skippedV2Migrations`, `hasPendingMigrations`,
-  `servicePreflight.ts`) must check the selected lineage, never `migrationManifest`.
+  databases at any later head. Upstream's history check (`checkMigrationHistory`, used by
+  `checkMigrations`, `checkDatabaseFile` and `servicePreflight.ts`) must check the selected
+  lineage, never `migrationManifest`.
+- Claude background compaction (upstream, Labs) runs `/compact` on a copy that must stay on disk:
+  `compactCopy` in `ClaudeAdapterV2.ts` drops the fork's `sessionStore` from the copied options.
+  Mirroring only the copy's compaction entries would leave the shared store a partial session that
+  the next cross-account resume writes over the transcript.
+- Upstream bans `Layer.mock`/`vi.mock` in tests outside an allowlist
+  (`t3code/no-mock-soup-in-tests`). Fork tests that still mock are listed in
+  `oxlint-plugin-t3code/fork-mock-soup-allowlist.json`, which `vite.config.ts` appends to upstream's
+  list. Fork-only Claude adapter cases live in `ClaudeAdapterV2.fork.test.ts`, so upstream's
+  `ClaudeAdapterV2.test.ts` can be taken unchanged.
 - The web sidebar's sections are enumerated in several places that must agree when upstream adds
   or reorders one: `partitionSidebarThreads` and the list items in `Sidebar.tsx`,
   `sectionAtSidebarSlot` and `resolveSidebarDropTarget` in `Sidebar.logic.ts`, the projection in

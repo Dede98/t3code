@@ -1,0 +1,18 @@
+[
+  "apps/desktop/src/electron/ElectronNotification.test.ts",
+  "apps/server/src/htmlRender/HtmlRender.test.ts",
+  "apps/server/src/htmlRender/HtmlRenderExport.test.ts",
+  "apps/server/src/mcp/ExternalMcpOAuth.test.ts",
+  "apps/server/src/mcp/ExternalMcpProxy.test.ts",
+  "apps/server/src/orchestration-v2/ProviderSessionManager.test.ts",
+  "apps/server/src/orchestration-v2/UsageLimitFailover.test.ts",
+  "apps/server/src/provider/ProviderUsage.test.ts",
+  "apps/server/src/resourceTelemetry/EnvironmentCapacity.test.ts",
+  "apps/server/src/scheduledTasks/ScheduledTaskService.concurrent.test.ts",
+  "apps/server/src/textGeneration/TextGeneration.test.ts",
+  "apps/web/src/components/RecentThreadSwitcher.browser.test.tsx",
+  "apps/web/src/components/ThreadNotificationCoordinator.browser.test.ts",
+  "apps/web/src/components/chat/ProviderUsageMeter.browser.test.tsx",
+  "apps/web/src/components/chat/useWorktreeSetup.browser.test.tsx",
+  "apps/web/src/components/settings/ExternalMcpServersSettings.browser.test.tsx"
+]

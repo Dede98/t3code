@@ -1,4 +1,4 @@
-// @effect-diagnostics nodeBuiltinImport:off - The server-side callback listener needs node:http.
+// oxlint-disable effecttsgo/node-builtin-import -- the server-side OAuth callback listener needs node:http
 import * as NodeHttp from "node:http";
 import * as NodeHttpServer from "@effect/platform-node/NodeHttpServer";
 import {

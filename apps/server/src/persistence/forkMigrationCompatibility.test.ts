@@ -1,4 +1,4 @@
-// @effect-diagnostics nodeBuiltinImport:off
+// oxlint-disable effecttsgo/node-builtin-import -- builds real SQLite ledgers on disk to replay fork and upstream migration histories
 import * as NodeFS from "node:fs";
 import * as NodeOS from "node:os";
 import * as NodePath from "node:path";
@@ -100,6 +100,12 @@ const forkLedgerAfterFoundation: ReadonlyArray<readonly [number, string]> = [
   [134, "StripStoredToolOutputImageBytes"],
   [135, "RefreshLinkLabelSearchText"],
   [136, "ScheduledTaskGateScript"],
+  [137, "DropUnusedNodeAndTurnItemIndexes"],
+  [138, "EffectClaimIndex"],
+  [139, "ActiveShellIndexDelegatedFrom"],
+  [140, "TurnItemFoldPlanningIndexes"],
+  [141, "LimitRecoveryWakeIndex"],
+  [142, "PendingHandoffIndex"],
 ];
 const encodeJson = Schema.encodeEffect(Schema.fromJsonString(Schema.Unknown));
 

@@ -29,6 +29,7 @@ import {
   managedRuntimeModeDenial,
 } from "@t3tools/contracts";
 import * as Cause from "effect/Cause";
+import * as Clock from "effect/Clock";
 import * as Context from "effect/Context";
 import * as Digest from "effect/crypto/Digest";
 import * as Mac from "effect/crypto/Mac";
@@ -1171,12 +1172,12 @@ export const layer = Layer.effect(
             : null;
       const cwd = worktreePath ?? root;
       if (cwd === undefined) return "Could not find the project folder for the gate script.";
-      const shell = (yield* HostProcess.isWindows)
-        ? { command: "cmd.exe", args: ["/d", "/s", "/c", script] }
-        : { command: "/bin/sh", args: ["-c", script] };
+      const shell = (yield* HostProcess.isWindows) ? "cmd.exe" : "/bin/sh";
       const runIn = (folder: string) =>
         processRunner.value.run({
-          ...shell,
+          command: shell,
+          args: [script],
+          shell: true,
           cwd: folder,
           timeout: GATE_TIMEOUT,
           timeoutBehavior: "timedOutResult",
@@ -1251,11 +1252,9 @@ export const layer = Layer.effect(
         }
         // A thread that stays busy would otherwise collect one copy of the
         // prompt per interval. A failed read falls through to the normal send.
-        if (
-          trigger === "scheduled" &&
-          active.schedule.type !== "once" &&
-          active.threadId !== null
-        ) {
+        const checksQueuedRun =
+          trigger === "scheduled" && active.schedule.type !== "once" && active.threadId !== null;
+        if (checksQueuedRun && active.threadId !== null) {
           const occurrence = yield* unfinishedOccurrence(
             active.id,
             ThreadId.make(active.threadId),
@@ -1279,16 +1278,20 @@ export const layer = Layer.effect(
           if (gate !== "passed") {
             yield* rescheduleMissedRun(
               active,
-              yield* localNow,
+              // A clock step back during the gate must not offer the skipped slot again.
+              DateTime.max(startedAt, yield* localNow),
               "gate script did not pass",
               gate === "skipped" ? undefined : gate,
             );
             return { task: active, threadId: null, dispatchFailed: false };
           }
-          // An edit while the script ran wins; the next poll checks the saved task.
-          if ((yield* findTask(active.id))?.updatedAt !== active.updatedAt) {
-            return { task: active, threadId: null, dispatchFailed: false };
-          }
+        }
+        // A pause or edit while the checks above awaited wins; the next poll reads the saved task.
+        if (
+          (checksQueuedRun || (trigger === "scheduled" && active.gateScript !== undefined)) &&
+          (yield* findTask(active.id))?.updatedAt !== active.updatedAt
+        ) {
+          return { task: active, threadId: null, dispatchFailed: false };
         }
         // Reject queued deliveries after pause, same-id recreation or trigger changes.
         if (webhook !== undefined) {
@@ -1556,6 +1559,7 @@ export const layer = Layer.effect(
         WHERE task_id = ${task.id}
           AND next_run_at IS ${task.nextRunAt}
           AND last_run_at IS ${task.lastRunAt}
+          AND updated_at = ${task.updatedAt}
         RETURNING task_id
       `.pipe(
         Effect.mapError((cause) =>
@@ -1567,9 +1571,9 @@ export const layer = Layer.effect(
 
     const runDueTasks = Effect.fn("ScheduledTaskService.runDueTasks", { attributes: routineSpan })(
       function* () {
-        const now = yield* localNow;
-        const nowMs = DateTime.toEpochMillis(now);
+        const nowMs = yield* Clock.currentTimeMillis;
         if (yield* dueTasks.isIdle(nowMs)) return;
+        const now = DateTime.setZone(DateTime.makeUnsafe(nowMs), DateTime.zoneMakeLocal());
         const readVersion = yield* dueTasks.version;
         const [next] = yield* sql<{ next_run_at: string | null }>`
         SELECT MIN(next_run_at) AS next_run_at FROM scheduled_tasks
@@ -1638,9 +1642,13 @@ export const layer = Layer.effect(
             const decoded = yield* Effect.result(decodeRow(row));
             if (Result.isSuccess(decoded)) {
               const task = decoded.success;
-              const slot = task.enabled ? currentFixedTimeSlot(task.schedule, now) : null;
               const startedAt =
                 task.lastRunAt === null ? Option.none() : DateTime.make(task.lastRunAt);
+              // A clock step back across the interrupted slot must not hide it from the receipt check.
+              const recoveryTime = Option.isSome(startedAt)
+                ? DateTime.max(DateTime.setZone(startedAt.value, now.zone), now)
+                : now;
+              const slot = task.enabled ? currentFixedTimeSlot(task.schedule, recoveryTime) : null;
               const scheduledNext =
                 task.nextRunAt === null ? Option.none() : DateTime.make(task.nextRunAt);
               // A slot still on time that came after the interrupted run started was never sent.
@@ -1650,8 +1658,9 @@ export const layer = Layer.effect(
                 DateTime.toEpochMillis(startedAt.value) < DateTime.toEpochMillis(slot)
                   ? iso(slot)
                   : nextRunAfterRun(task, now);
-              // A one-time run, or a still-due fixed-time slot inside its grace period, commits
-              // its dispatch with an accepted receipt; without one, run it again.
+              // A one-time run, a still-due fixed-time slot inside its grace period, or an interval
+              // run that was due when it started (not a Run now ahead of it) commits its dispatch
+              // with an accepted receipt; without one, run it again.
               const retryAt =
                 next === null && task.enabled && task.schedule.type === "once"
                   ? DateTime.make(task.schedule.runAt)
@@ -1661,7 +1670,14 @@ export const layer = Layer.effect(
                       Option.isSome(scheduledNext) &&
                       DateTime.toEpochMillis(scheduledNext.value) <= DateTime.toEpochMillis(slot)
                     ? Option.some(slot)
-                    : Option.none();
+                    : task.enabled &&
+                        task.schedule.type === "interval" &&
+                        Option.isSome(startedAt) &&
+                        Option.isSome(scheduledNext) &&
+                        DateTime.toEpochMillis(scheduledNext.value) <=
+                          DateTime.toEpochMillis(startedAt.value)
+                      ? scheduledNext
+                      : Option.none();
               const retry =
                 Option.isSome(retryAt) &&
                 Option.isSome(startedAt) &&
@@ -2971,7 +2987,7 @@ export const layer = Layer.effect(
     const dispatchPending = Effect.fn("ScheduledTaskService.dispatchPendingWebhooks", {
       attributes: routineSpan,
     })(function* () {
-      const now = DateTime.toEpochMillis(yield* localNow);
+      const now = yield* Clock.currentTimeMillis;
       if (yield* pendingWebhooks.isIdle(now)) return;
       const readVersion = yield* pendingWebhooks.version;
       yield* sql`UPDATE scheduled_task_webhook_pending SET state = 'dispatching' WHERE state = 'pending' AND due_at <= ${now}`;

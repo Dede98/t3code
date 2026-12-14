@@ -14,6 +14,7 @@ import { AppBar, type AppBarMenu } from "../../components/ui/AppBar";
 import { m } from "../../i18n/messages";
 import { FilePreviewModal, type FilePreviewSource } from "../../components/ui/FilePreviewModal";
 import { useHtmlRenderTheme } from "../../lib/useHtmlRenderTheme";
+import { voiceMessageDuration } from "@t3tools/shared/speech";
 import { useAttachmentDocument } from "../../lib/attachmentDocument";
 import { nativeViewerErrorMessage } from "../../lib/attachmentDownload";
 import { isFileBackedComposerAttachment } from "../../lib/composerImages";
@@ -261,7 +262,12 @@ export function AttachmentFileScreen(props: AttachmentFileScreenProps) {
 
   return (
     <View className="flex-1 bg-sheet">
-      <AppBar title={params.name} subtitle={subtitle} onBack={handleBack} menus={[fileMenu]} />
+      <AppBar
+        title={voiceMessageDuration({ ...params, sizeBytes }) === null ? params.name : gt`Audio`}
+        subtitle={subtitle}
+        onBack={handleBack}
+        menus={[fileMenu]}
+      />
       <AttachmentDocumentBody
         document={document}
         name={params.name}

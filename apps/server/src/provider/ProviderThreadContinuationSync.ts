@@ -28,6 +28,7 @@ export const makeProviderThreadContinuationSync = Effect.gen(function* () {
   return ProviderThreadContinuationSync.of({
     sync: Effect.fn("ProviderThreadContinuationSync.sync")(function* (input) {
       const projection = yield* projections.getThreadProjection(input.threadId).pipe(
+        Effect.tapError(Effect.logWarning),
         Effect.mapError(
           () =>
             new ProviderThreadContinuationSyncError({

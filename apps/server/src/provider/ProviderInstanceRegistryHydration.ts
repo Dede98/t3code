@@ -1,4 +1,4 @@
-// @effect-diagnostics nodeBuiltinImport:off
+// oxlint-disable effecttsgo/node-builtin-import -- synchronous hashing and deep equality have no Effect service
 import * as NodeCrypto from "node:crypto";
 import * as NodeUtil from "node:util";
 import { ProviderRegistrySessionLifecycle } from "./ProviderRegistrySessionLifecycle.ts";
