@@ -276,6 +276,33 @@ it.layer(NodeServices.layer)("keybindings", (it) => {
     }).pipe(Effect.provide(layerKeybindings())),
   );
 
+  it.effect("keeps shortcuts saved under the fork's former recent-thread commands", () =>
+    Effect.gen(function* () {
+      const { keybindingsConfigPath } = yield* ServerConfig.ServerConfig;
+      const fileSystem = yield* FileSystem.FileSystem;
+      yield* fileSystem.writeFileString(
+        keybindingsConfigPath,
+        JSON.stringify([
+          { key: "alt+w", command: "thread.recentPrevious" },
+          { key: "alt+shift+w", command: "thread.recentNext" },
+        ]),
+      );
+
+      const keybindings = yield* Keybindings.Keybindings;
+      yield* keybindings.syncDefaultKeybindingsOnStartup;
+
+      assert.deepEqual((yield* keybindings.loadConfigState).issues, []);
+      const persisted = yield* readKeybindingsConfig(keybindingsConfigPath);
+      assert.deepEqual(
+        persisted.filter((entry) => entry.key === "alt+w" || entry.key === "alt+shift+w"),
+        [
+          { key: "alt+w", command: "thread.recent.next" },
+          { key: "alt+shift+w", command: "thread.recent.previous" },
+        ],
+      );
+    }).pipe(Effect.provide(layerKeybindings())),
+  );
+
   it.effect("skips conflicting default keybindings on startup and logs a detailed warning", () => {
     const messages: string[] = [];
     const logger = Logger.make(({ message }) => {

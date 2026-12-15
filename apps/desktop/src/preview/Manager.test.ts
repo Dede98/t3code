@@ -596,8 +596,11 @@ describe("PreviewManager", () => {
           yield* manager.createTab("tab_switch");
           yield* manager.registerWebview("tab_switch", 42);
           yield* manager.setForwardedShortcuts([
-            { command: "thread.recentPrevious", shortcut: parseKeybindingShortcut("ctrl+tab")! },
-            { command: "thread.recentNext", shortcut: parseKeybindingShortcut("ctrl+shift+tab")! },
+            { command: "thread.recent.next", shortcut: parseKeybindingShortcut("ctrl+tab")! },
+            {
+              command: "thread.recent.previous",
+              shortcut: parseKeybindingShortcut("ctrl+shift+tab")!,
+            },
           ]);
           const beforeInput = preview.listeners.get("before-input-event")!;
           const input = {

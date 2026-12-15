@@ -1,3 +1,4 @@
+import { mSource } from "gt-react";
 import { describe, expect, it } from "vite-plus/test";
 import {
   autoSettleDaysField,
@@ -10,13 +11,13 @@ import {
 
 describe("Claude cross-account continuation confirmation", () => {
   it("states the account-boundary and running-turn behavior", () => {
-    expect(claudeCrossAccountContinuationConfirmation()).toContain(
+    expect(claudeCrossAccountContinuationConfirmation(mSource)).toContain(
       "another configured Claude account",
     );
-    expect(claudeCrossAccountContinuationConfirmation()).toContain(
+    expect(claudeCrossAccountContinuationConfirmation(mSource)).toContain(
       "conversation context may be sent",
     );
-    expect(claudeCrossAccountContinuationConfirmation()).toContain(
+    expect(claudeCrossAccountContinuationConfirmation(mSource)).toContain(
       "Running turns stay on their current account",
     );
   });

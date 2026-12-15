@@ -21,15 +21,16 @@ import {
 } from "@t3tools/contracts";
 import { withHtmlTheme } from "@t3tools/shared/htmlRender";
 import * as SecureStore from "expo-secure-store";
-import { msg, useGT } from "gt-react-native";
-import { m } from "../../i18n/messages";
+import { useMessages, msg, useGT } from "gt-react-native";
 
 import * as Dialog from "../../components/ui/Dialog";
 import { useHtmlRenderTheme } from "../../lib/useHtmlRenderTheme";
 import { uuidv4 } from "../../lib/uuid";
 import { appAtomRegistry } from "../../state/atom-registry";
+import { environmentServerConfigsAtom } from "../../state/server";
 import { environmentThreadShells, threadEnvironment } from "../../state/threads";
 import { useAtomCommand } from "../../state/use-atom-command";
+import { armAgentAwarenessLiveActivityForLocalWork } from "../agent-awareness/remoteRegistration";
 import { waitForThreadShell } from "./threadForkNavigation";
 import { useOpenLinkedThread } from "./useOpenLinkedThread";
 
@@ -53,6 +54,7 @@ export type SideChatMessage = Pick<
  * what the parent's composer would send, which its thread gets only on its next send.
  */
 export function useStartSideChat() {
+  const m = useMessages();
   const gt = useGT();
   const htmlTheme = useHtmlRenderTheme();
   const forkSideChat = useAtomCommand(threadEnvironment.forkSideChat, { reportFailure: false });
@@ -173,6 +175,13 @@ export function useStartSideChat() {
       discard();
       return false;
     }
+    armAgentAwarenessLiveActivityForLocalWork({
+      environmentId: source.environmentId,
+      threadTitle: titleSeed || sideChat.title,
+      projectTitle:
+        appAtomRegistry.get(environmentServerConfigsAtom).get(source.environmentId)?.environment
+          .label ?? "T3 Code",
+    });
     openLinkedThread({ environmentId: source.environmentId, threadId: targetThreadId });
     return true;
   };

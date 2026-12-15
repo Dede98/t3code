@@ -230,8 +230,8 @@ describe("root reopen shortcut", () => {
     await using _view = await renderShortcut({ onThreadSwitchKey: () => () => undefined });
     expect(state.setShortcuts).toHaveBeenLastCalledWith(
       expect.arrayContaining([
-        expect.objectContaining({ command: "thread.recentPrevious" }),
-        expect.objectContaining({ command: "thread.recentNext" }),
+        expect.objectContaining({ command: "thread.recent.next" }),
+        expect.objectContaining({ command: "thread.recent.previous" }),
       ]),
     );
   });

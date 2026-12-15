@@ -9,7 +9,7 @@ import { remainingPercent, usageLimitDisplayPercent } from "@t3tools/shared/usag
 import { formatResetsIn } from "@t3tools/shared/usageLimitsCopy";
 import { msg } from "gt-react";
 
-import { m, type MessageResolver } from "../../i18n/messages";
+import type { MessageResolver } from "../../i18n/messages";
 
 export type ProviderUsageAttention = {
   readonly severity: "warning";
@@ -80,10 +80,11 @@ export function selectPrimaryUsageWindow(
 /** Limits describe quota, not admission: scoped limits and overage can still allow turns. */
 export function getProviderUsageAttention(
   limits: ServerProviderUsageLimits | undefined,
-  now: number = Date.now(),
-  resolve: MessageResolver = m,
+  now: number | undefined,
+  resolve: MessageResolver,
   showUsed = false,
 ): ProviderUsageAttention | null {
+  now ??= Date.now();
   const window = selectPrimaryUsageWindow(limits, now);
   if (!window || window.usedPercent <= 90) return null;
   const label = window.label;

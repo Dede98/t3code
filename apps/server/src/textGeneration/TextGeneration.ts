@@ -170,11 +170,14 @@ export const make = Effect.gen(function* () {
     }
     return yield* installationGate.execute(
       selection.instanceId,
-      resolveInstance(registry, operation, selection.instanceId).pipe(
-        Effect.flatMap((service) => invoke(service, selection)),
+      // Inside the gate: waiting for an update must not hold back registry rebuilds.
+      rebuildBarrier.withOperation(
+        resolveInstance(registry, operation, selection.instanceId).pipe(
+          Effect.flatMap((service) => invoke(service, selection)),
+        ),
       ),
     );
-  }, rebuildBarrier.withOperation);
+  });
   return TextGeneration.of({
     generateCommitMessage: Effect.fn("TextGeneration.generateCommitMessage")(function (input) {
       return generate(

@@ -1,7 +1,7 @@
 import type { McpServerConfig, McpServerVariable } from "@t3tools/contracts";
 import { msg } from "gt-react";
 
-import { m, type MessageResolver } from "../../i18n/messages";
+import type { MessageResolver } from "../../i18n/messages";
 
 const SERVER_ID_PATTERN = /^[a-z][a-z0-9_-]{0,47}$/;
 const RESERVED_SERVER_IDS = ["t3-code", "t3-code-direct"];
@@ -78,7 +78,7 @@ export function validate(
   draft: ExternalMcpServerDraft,
   takenIds: ReadonlySet<string>,
   isNew: boolean,
-  resolve: MessageResolver = m,
+  resolve: MessageResolver,
 ): string | null {
   if (isNew) {
     if (!SERVER_ID_PATTERN.test(draft.id)) {

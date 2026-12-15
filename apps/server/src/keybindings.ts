@@ -194,7 +194,22 @@ function encodeWhenAst(node: KeybindingWhenNode): string {
 
 const RawKeybindingsEntries = fromLenientJson(Schema.Array(Schema.Unknown));
 const RawKeybindingsEntriesPrettyJson = fromJsonStringPretty(Schema.Array(Schema.Unknown));
-const decodeKeybindingRuleExit = Schema.decodeUnknownExit(KeybindingRule);
+const decodeKeybindingRule = Schema.decodeUnknownExit(KeybindingRule);
+
+// This fork shipped its own recent-thread switcher before upstream's, and saved its defaults under
+// these names. An unknown command would also stop the startup sync of new defaults.
+const RENAMED_COMMANDS: ReadonlyMap<unknown, KeybindingRule["command"]> = new Map([
+  ["thread.recentPrevious", "thread.recent.next"],
+  ["thread.recentNext", "thread.recent.previous"],
+]);
+
+function decodeKeybindingRuleExit(entry: unknown) {
+  if (typeof entry !== "object" || entry === null || !("command" in entry)) {
+    return decodeKeybindingRule(entry);
+  }
+  const command = RENAMED_COMMANDS.get(entry.command);
+  return decodeKeybindingRule(command === undefined ? entry : { ...entry, command });
+}
 const decodeResolvedKeybindingFromConfigExit = Schema.decodeExit(ResolvedKeybindingFromConfig);
 const decodeRawKeybindingsEntriesExit = Schema.decodeUnknownExit(RawKeybindingsEntries);
 const encodeRawKeybindingsEntriesPrettyJson = Schema.encodeEffect(RawKeybindingsEntriesPrettyJson);

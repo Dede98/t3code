@@ -35,9 +35,14 @@ against the live tree and history because they can move over time.
   `thread.create` field that `withCreationProvenance` strips). It must stay out of
   `isListedThreadLineage`, `parentThreadId` and `delegatedFrom`, which change push, auto-settle
   and MCP output. Clients read it through `isAgentStartedThread` (client-runtime `threadShell.ts`):
-  web shelves such threads in the sidebar's `agent` section, mobile in `v2-agent-shelf`. Pinned
+  web shelves such threads in the sidebar's `agent` section, mobile in `list-agent-shelf`. Pinned
   ones are exempt. The same change made the web Pinned section collapsible and its cards compact
   (`compact` on `SidebarThreadRow`).
+- The recent-thread switcher is upstream's (`components/recentThreads`, #36480) with three fork
+  extensions: unsent drafts are listed (`RecentDraftRow.tsx`) and followed once they become a
+  thread, any held modifier keeps the list open (the web default is `alt+q`), and the desktop
+  browser page hands its keys back (`onThreadSwitchKey`). Shortcuts saved under the fork's former
+  command names are renamed on load (`RENAMED_COMMANDS` in `keybindings.ts`).
 - A provider registry scoped per instance.
 - Provider hydration that terminates only sessions affected by the changed provider state.
 - Claude Agent SDK compatibility with the native resume store: a null first main `load()` from a
@@ -86,19 +91,25 @@ changes the area:
   `checkMigrations`, `checkDatabaseFile` and `servicePreflight.ts`) must check the selected
   lineage, never `migrationManifest`.
 - Claude background compaction (upstream, Labs) runs `/compact` on a copy that must stay on disk:
-  `compactCopy` in `ClaudeAdapterV2.ts` drops the fork's `sessionStore` from the copied options.
+  `compactCopy` in `ClaudeAdapter.ts` drops the fork's `sessionStore` from the copied options.
   Mirroring only the copy's compaction entries would leave the shared store a partial session that
   the next cross-account resume writes over the transcript.
+- A `makeClaudeNativeResumeStore` store answers one query: only its first main load keeps the real
+  config directory. Every path that reopens a resumed query must take a new one
+  (`makeSessionStore` on the query runner's open input).
+- `ProviderRegistryRebuildBarrier` blocks settings changes while any operation is inside it, and
+  upstream's `ProviderInstallationGate` can wait for a running turn. Wait at the gate before
+  entering the barrier, never inside it.
 - Upstream bans `Layer.mock`/`vi.mock` in tests outside an allowlist
   (`t3code/no-mock-soup-in-tests`). Fork tests that still mock are listed in
   `oxlint-plugin-t3code/fork-mock-soup-allowlist.json`, which `vite.config.ts` appends to upstream's
-  list. Fork-only Claude adapter cases live in `ClaudeAdapterV2.fork.test.ts`, so upstream's
-  `ClaudeAdapterV2.test.ts` can be taken unchanged.
+  list. Fork-only Claude adapter cases live in `ClaudeAdapter.fork.test.ts`, so upstream's
+  `ClaudeAdapter.test.ts` can be taken unchanged.
 - The web sidebar's sections are enumerated in several places that must agree when upstream adds
   or reorders one: `partitionSidebarThreads` and the list items in `Sidebar.tsx`,
   `sectionAtSidebarSlot` and `resolveSidebarDropTarget` in `Sidebar.logic.ts`, the projection in
   `Sidebar.drag.ts` (which also sizes pinned rows separately from cards), and mobile's
-  `buildThreadListV2Items` with its header-index slicing.
+  `buildThreadListItems` with its header-index slicing.
 - Upstream requires every web component to compile under the React Compiler
   (`reactCompilerCoverage.test.ts`), every UI string to be wrapped for translation
   (`t3code/no-untranslated-copy`, `vp run i18n:generate`, `i18n:check`), and every MCP tool that

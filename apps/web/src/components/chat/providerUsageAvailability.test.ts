@@ -1,3 +1,4 @@
+import { mSource } from "gt-react";
 import {
   ProviderDriverKind,
   ProviderInstanceId,
@@ -43,26 +44,28 @@ describe("composer limits", () => {
   it("surfaces the most constrained window above ninety percent", () => {
     const critical = { ...weekly, usedPercent: 99 };
     expect(selectPrimaryUsageWindow(limits([session, critical]), now)).toEqual(critical);
-    expect(getProviderUsageAttention(limits([session, critical]), now)).toMatchObject({
+    expect(getProviderUsageAttention(limits([session, critical]), now, mSource)).toMatchObject({
       severity: "warning",
       label: "Weekly 1% left",
     });
     expect(
-      getProviderUsageAttention(limits([session, critical]), now, undefined, true),
+      getProviderUsageAttention(limits([session, critical]), now, mSource, true),
     ).toMatchObject({ label: "Weekly: 99% used" });
   });
   it("warns without asserting rejection for an exhausted general or scoped quota", () => {
     for (const window of [session, { ...weekly, id: "weekly_scoped_fable_5", label: "Fable 5" }]) {
       expect(
-        getProviderUsageAttention(limits([{ ...window, usedPercent: 100 }]), now),
+        getProviderUsageAttention(limits([{ ...window, usedPercent: 100 }]), now, mSource),
       ).toMatchObject({ severity: "warning", label: `${window.label} 0% left` });
     }
   });
   it("drops expired warnings and accepts replenished windows after refresh or reset", () => {
     const exhausted = { ...weekly, usedPercent: 100, resetsAt: new Date(now + 1000).toISOString() };
-    expect(getProviderUsageAttention(limits([exhausted]), now)).not.toBeNull();
-    expect(getProviderUsageAttention(limits([exhausted]), now + 1000)).toBeNull();
-    expect(getProviderUsageAttention(limits([{ ...exhausted, usedPercent: 0 }]), now)).toBeNull();
+    expect(getProviderUsageAttention(limits([exhausted]), now, mSource)).not.toBeNull();
+    expect(getProviderUsageAttention(limits([exhausted]), now + 1000, mSource)).toBeNull();
+    expect(
+      getProviderUsageAttention(limits([{ ...exhausted, usedPercent: 0 }]), now, mSource),
+    ).toBeNull();
     expect(
       selectPrimaryUsageWindow(
         limits([{ ...exhausted, resetsAt: new Date(now).toISOString() }, session]),
@@ -80,7 +83,7 @@ describe("composer limits", () => {
         ? { ...limits([{ ...session, usedPercent: 100 }]), unavailable }
         : undefined;
       expect(selectPrimaryUsageWindow(value, now)).toBeNull();
-      expect(getProviderUsageAttention(value, now)).toBeNull();
+      expect(getProviderUsageAttention(value, now, mSource)).toBeNull();
     }
   });
 });

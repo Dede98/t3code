@@ -105,7 +105,7 @@ export function useQueuedProviderSwitchBanner(
               type: "error",
               title: gt`Could not sync Claude history`,
               data: { threadRef },
-              description: describeClaudeContinuationSyncError(error),
+              description: describeClaudeContinuationSyncError(error, m),
             }),
           );
           return;

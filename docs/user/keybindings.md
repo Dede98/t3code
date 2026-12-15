@@ -42,10 +42,10 @@ Remap under **Copy Link or Thread** and **Copy Number** in **Settings → Keybin
 
 ## Switch between recent threads
 
-- **Desktop**: Tap `Ctrl+Tab` to return to the last thread you opened. Hold `Ctrl` and press `Tab` again for older threads (`Shift` reverses); release `Ctrl` to open the selection or press `Esc` to cancel. On macOS this uses Control, not Command.
-- **Web**: `Alt+Q` and `Alt+Shift+Q` (Option on macOS), because browsers reserve `Ctrl+Tab` for their own tabs.
+- **Desktop** (`ctrl+tab`): A quick press returns to the previous thread. Hold Ctrl to see the list, press Tab to move (Shift reverses), and release to open; Escape cancels. On macOS this is Control, not Command.
+- **Web** (`alt+q`): Works the same while you hold Alt (Option on macOS), because browsers reserve `ctrl+tab`.
 
-Remap under **Recent Thread** in **Settings → Keybindings**. Recent threads include drafts and span the projects and environments opened in this window; the history resets on reload. Cycling does not open or mark intermediate threads as read.
+The list covers the threads and drafts you opened in this window, across projects and environments, then other recently active threads. Remap it under **Recent Threads** in **Settings → Keybindings**; a binding without a modifier switches straight to the previous thread.
 
 ## Hardware keyboards on iPad and Android
 
@@ -95,6 +95,7 @@ The last matching rule in `keybindings.json` wins, even across different command
 - `chat.citeSelection`: Cites the text selected in an assistant message, like clicking **Cite** (unbound by default).
 - `thread.undo` (`mod+z`): Undoes recent sidebar actions (unpin, settle, snooze, archive, discard draft) within 5 seconds, including consecutive actions of the same kind.
 - `navigation.back` (`mod+[`) / `navigation.forward` (`mod+]`): Moves through visited pages.
+- `thread.recent.next` (`ctrl+tab`, `alt+q` on the web) / `thread.recent.previous` (with Shift): Switches between [recently used threads](#switch-between-recent-threads).
 - `chat.new` / `chat.newLocal` / `chat.newWithoutProject` (`mod+alt+n`): Start new threads using your [new-thread defaults](./thread-sidebar.md#start-a-thread) or [without a project](./thread-sidebar.md#start-without-a-project).
 
 ## Reserved and platform shortcuts

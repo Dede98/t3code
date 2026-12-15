@@ -1,3 +1,4 @@
+import { mSource } from "gt-react";
 import type { McpServerConfig } from "@t3tools/contracts";
 import { describe, expect, it } from "vite-plus/test";
 
@@ -38,7 +39,7 @@ describe("external MCP server drafts", () => {
     ["a new value", { value: "Bearer next" }, { value: "Bearer next", sensitive: true }],
   ])("keeps the stored secret only while it is unchanged: %s", (_case, patch, expected) => {
     const draft = withHeader(patch);
-    expect(validate(draft, new Set(["tools"]), false)).toBeNull();
+    expect(validate(draft, new Set(["tools"]), false, mSource)).toBeNull();
     const header = httpTransport(toConfig(draft, stored))!.headers[0]!;
     expect(header).toMatchObject(expected);
     if (!("valueRedacted" in expected)) expect(header.valueRedacted).toBeUndefined();
@@ -46,7 +47,9 @@ describe("external MCP server drafts", () => {
   });
 
   it("asks for the value again instead of publishing a stored secret", () => {
-    expect(validate(withHeader({ sensitive: false }), new Set(["tools"]), false)).toMatch(/again/);
+    expect(validate(withHeader({ sensitive: false }), new Set(["tools"]), false, mSource)).toMatch(
+      /again/,
+    );
   });
 
   it.each([
@@ -64,17 +67,17 @@ describe("external MCP server drafts", () => {
     ["an over-long scope", { auth: "oauth" as const, scopes: "x".repeat(257) }, false],
   ])("rejects what the server would refuse: %s", (_case, patch, isNew) => {
     const draft = { ...toDraft("tools", stored), headers: [], ...patch };
-    expect(validate(draft, new Set(["tools"]), isNew)).not.toBeNull();
+    expect(validate(draft, new Set(["tools"]), isNew, mSource)).not.toBeNull();
   });
 
   it("leaves a plain HTTP address to the user when only headers are sent", () => {
     const draft = { ...toDraft("tools", stored), headers: [], url: "http://nas.local:3000/mcp" };
-    expect(validate(draft, new Set(["tools"]), false)).toBeNull();
+    expect(validate(draft, new Set(["tools"]), false, mSource)).toBeNull();
   });
 
   it("rejects a static Authorization header on an OAuth server", () => {
     const draft = { ...withHeader({ value: "Bearer x" }), auth: "oauth" as const };
-    expect(validate(draft, new Set(), false)).toMatch(/sign-in provides/);
+    expect(validate(draft, new Set(), false, mSource)).toMatch(/sign-in provides/);
   });
 
   it("keeps the enabled flag and a client registered for agents that sign in themselves", () => {

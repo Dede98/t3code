@@ -1,5 +1,4 @@
 import { ProviderRegistrySessionLifecycle } from "./ProviderRegistrySessionLifecycle.ts";
-import { vi } from "vite-plus/test";
 import * as ServerSecretStore from "../auth/ServerSecretStore.ts";
 import * as CodexInstallation from "./CodexInstallation.ts";
 import * as CodexManagedTokenBroker from "./CodexManagedTokenBroker.ts";
@@ -19,6 +18,7 @@ import * as Option from "effect/Option";
 import * as Path from "effect/Path";
 import * as PubSub from "effect/PubSub";
 import * as Queue from "effect/Queue";
+import * as Redacted from "effect/Redacted";
 import * as Ref from "effect/Ref";
 import * as Schema from "effect/Schema";
 import * as Scope from "effect/Scope";
@@ -36,7 +36,6 @@ import {
   ServerProvider,
   type ServerProviderSlashCommand,
   type ServerProviderUpdateState,
-  type ServerProviderVersionAdvisoryStatus,
   type ServerSettings as ContractServerSettings,
 } from "@t3tools/contracts";
 import { HttpClient, HttpClientResponse } from "effect/http";
@@ -94,7 +93,6 @@ import * as SecretResolver from "@t3tools/secret-provider-core/server/SecretReso
 import * as ProviderHostPathWatcher from "./ProviderHostPathWatcher.ts";
 import * as DesktopTelemetryReceiver from "../resourceTelemetry/DesktopTelemetryReceiver.ts";
 import { providerHostEnvironment } from "../policy/managedProviders.ts";
-vi.mock("@anthropic-ai/claude-agent-sdk", { spy: true });
 
 const decodeServerProvider = Schema.decodeSync(ServerProvider);
 const encodeServerProvider = Schema.encodeSync(ServerProvider);
@@ -127,9 +125,15 @@ const withBundledCompatibility = (snapshot: ServerProvider) =>
     ModelManifest.BUNDLED_MODEL_MANIFEST.compatibility,
   );
 
-const layerUnusedMutator = Layer.mock(
+const layerUnusedMutator = Layer.succeed(
   ProviderInstanceRegistryMutator.ProviderInstanceRegistryMutator,
-)({});
+  ProviderInstanceRegistryMutator.ProviderInstanceRegistryMutator.of({
+    reconcile: () => Effect.void,
+    reloadSecrets: () => Effect.void,
+    rebuild: () => Effect.void,
+    applySecret: () => Effect.succeed([]),
+  }),
+);
 
 const layerTestHttpClient = Layer.succeed(
   HttpClient.HttpClient,
@@ -156,31 +160,35 @@ const layerRegistry = ProviderRegistry.layer.pipe(
   Layer.provideMerge(ProviderRegistryRebuildBarrier.layer),
 );
 
-const layerBackgroundPolicyAlwaysRun = Layer.mock(BackgroundPolicy.BackgroundPolicy)({
-  reportClientActivity: () => Effect.void,
-  removeRpcClient: () => Effect.void,
-  snapshot: Effect.succeed({
-    hostPower: {
-      source: "unknown",
-      idle: "unknown",
-      idleSeconds: null,
-      locked: "unknown",
-      suspended: false,
-      onBattery: "unknown",
-      lowPowerMode: "unknown",
-      thermalState: "unknown",
-      stale: true,
+const layerBackgroundPolicyAlwaysRun = Layer.succeed(
+  BackgroundPolicy.BackgroundPolicy,
+  BackgroundPolicy.BackgroundPolicy.of({
+    reportClientActivity: () => Effect.void,
+    removeRpcClient: () => Effect.void,
+    snapshot: Effect.succeed({
+      hostPower: {
+        source: "unknown",
+        idle: "unknown",
+        idleSeconds: null,
+        locked: "unknown",
+        suspended: false,
+        onBattery: "unknown",
+        lowPowerMode: "unknown",
+        thermalState: "unknown",
+        stale: true,
+        updatedAt: TEST_EPOCH,
+      },
+      leases: [],
+      activeForegroundLeaseCount: 0,
+      activeScopeKeys: [],
+      shouldRunOpportunisticWork: true,
       updatedAt: TEST_EPOCH,
-    },
-    leases: [],
-    activeForegroundLeaseCount: 0,
-    activeScopeKeys: [],
-    shouldRunOpportunisticWork: true,
-    updatedAt: TEST_EPOCH,
+    }),
+    shouldRunScopeWork: () => Effect.succeed(true),
+    shouldRunOpportunisticWork: Effect.succeed(true),
+    shouldRunHostWork: Effect.succeed(true),
   }),
-  shouldRunScopeWork: () => Effect.succeed(true),
-  shouldRunOpportunisticWork: Effect.succeed(true),
-});
+);
 
 const makeWorkspaceRescanHarness = Effect.gen(function* () {
   const instanceId = ProviderInstanceId.make("claude");
@@ -420,8 +428,11 @@ function layerMockSpawner(
   return Layer.succeed(
     ChildProcessSpawner.ChildProcessSpawner,
     ChildProcessSpawner.make((command) => {
-      const cmd = command as unknown as { args: ReadonlyArray<string> };
-      return Effect.succeed(mockHandle(handler(cmd.args)));
+      const args =
+        command._tag === "StandardCommand"
+          ? command.args.map((arg) => (typeof arg === "string" ? arg : Redacted.value(arg)))
+          : [];
+      return Effect.succeed(mockHandle(handler(args)));
     }),
   );
 }
@@ -533,7 +544,7 @@ const awaitPersistedProvider = (
     Effect.forkScoped,
   );
 
-const codexUpdateSnapshot = (advisory: ServerProviderVersionAdvisoryStatus) =>
+const codexUpdateSnapshot = (advisory: "current" | "behind_latest") =>
   ({
     instanceId: ProviderInstanceId.make("codex"),
     driver: ProviderDriverKind.make("codex"),
@@ -549,7 +560,7 @@ const codexUpdateSnapshot = (advisory: ServerProviderVersionAdvisoryStatus) =>
     versionAdvisory: {
       status: advisory,
       currentVersion: "1.0.0",
-      latestVersion: advisory === "unknown" ? null : advisory === "current" ? "1.0.0" : "2.0.0",
+      latestVersion: advisory === "current" ? "1.0.0" : "2.0.0",
       updateCommand: null,
       canUpdate: true,
       checkedAt: "2026-06-10T00:00:00.000Z",
@@ -557,11 +568,11 @@ const codexUpdateSnapshot = (advisory: ServerProviderVersionAdvisoryStatus) =>
     },
   }) as const satisfies ServerProvider;
 
-const makeUpdateState = (status: ServerProviderUpdateState["status"]) =>
+const makeUpdateState = (status: "unchanged" | "running") =>
   ({
     status,
     startedAt: "2026-06-10T00:00:00.000Z",
-    finishedAt: status === "queued" || status === "running" ? null : "2026-06-10T00:01:00.000Z",
+    finishedAt: status === "running" ? null : "2026-06-10T00:01:00.000Z",
     message: `update ${status}`,
     output: null,
   }) satisfies ServerProviderUpdateState;
@@ -612,18 +623,37 @@ const buildRegistryOverSnapshot = Effect.fn("buildRegistryOverSnapshot")(functio
   ).pipe(Scope.provide(scope));
 });
 
+const layerDefaultCodexAndSecrets = Layer.mergeAll(
+  ServerSecretStore.layer,
+  CodexInstallation.CodexInstallation.layer.pipe(
+    Layer.provide(Layer.succeed(HostProcess.Environment, {})),
+  ),
+).pipe(
+  Layer.provide(
+    Layer.mergeAll(
+      ServerConfig.layerTest(process.cwd(), { prefix: "t3-provider-registry-defaults-" }).pipe(
+        Layer.provide(NodeServices.layer),
+      ),
+      layerTestHttpClient,
+      NodeServices.layer,
+      NodeCrypto.layer,
+    ),
+  ),
+);
+
 const layerTestNodeServices = Layer.mergeAll(
   ClaudeSessionStoreTestLive,
   ProviderLatestVersions.layer,
   NodeServices.layer,
   NodeCrypto.layer,
-  Layer.mock(CodexManagedTokenBroker.CodexManagedTokenBroker)({
-    endpoint: Effect.succeed("unused-private-pipe"),
-  }),
-  Layer.mock(CodexInstallation.CodexInstallation)({
-    managedDirectory: "unused-managed-installation",
-  }),
-  Layer.mock(ServerSecretStore.ServerSecretStore)({}),
+  Layer.succeed(
+    CodexManagedTokenBroker.CodexManagedTokenBroker,
+    CodexManagedTokenBroker.CodexManagedTokenBroker.of({
+      endpoint: Effect.succeed("unused-private-pipe"),
+      awaitIdle: Effect.void,
+    }),
+  ),
+  layerDefaultCodexAndSecrets,
   Layer.succeed(ServerEnvironment.ServerEnvironmentIdentity, {
     getEnvironmentId: Effect.succeed(EnvironmentId.make("00000000-0000-4000-8000-000000000001")),
   }),
@@ -1174,45 +1204,42 @@ it.layer(
       ]);
     });
 
-    it.each([["cursor", "error"]] as const)(
-      "drops %s models a completed listing no longer returns",
-      (driver, failedStatus) => {
-        const previousProvider = {
-          instanceId: ProviderInstanceId.make(driver),
-          driver: ProviderDriverKind.make(driver),
-          status: "ready",
-          enabled: true,
-          installed: true,
-          auth: { status: "authenticated" },
-          checkedAt: "2026-10-30T00:00:00.000Z",
-          version: "1.0.0",
-          models: [
-            { slug: "current-model", name: "Current", isCustom: false, capabilities: null },
-            { slug: "retired-model", name: "Retired", isCustom: false, capabilities: null },
-          ],
-          slashCommands: [],
-          skills: [],
-        } as const satisfies ServerProvider;
-        const refreshedProvider = {
-          ...previousProvider,
-          checkedAt: "2026-10-30T00:01:00.000Z",
-          models: [previousProvider.models[0]],
-        } satisfies ServerProvider;
-        const failedProvider = {
-          ...refreshedProvider,
-          status: failedStatus,
-        } satisfies ServerProvider;
+    it("drops cursor models a completed listing no longer returns", () => {
+      const previousProvider = {
+        instanceId: ProviderInstanceId.make("cursor"),
+        driver: ProviderDriverKind.make("cursor"),
+        status: "ready",
+        enabled: true,
+        installed: true,
+        auth: { status: "authenticated" },
+        checkedAt: "2026-10-30T00:00:00.000Z",
+        version: "1.0.0",
+        models: [
+          { slug: "current-model", name: "Current", isCustom: false, capabilities: null },
+          { slug: "retired-model", name: "Retired", isCustom: false, capabilities: null },
+        ],
+        slashCommands: [],
+        skills: [],
+      } as const satisfies ServerProvider;
+      const refreshedProvider = {
+        ...previousProvider,
+        checkedAt: "2026-10-30T00:01:00.000Z",
+        models: [previousProvider.models[0]],
+      } satisfies ServerProvider;
+      const failedProvider = {
+        ...refreshedProvider,
+        status: "error",
+      } satisfies ServerProvider;
 
-        assert.deepStrictEqual(
-          ProviderRegistry.mergeProviderSnapshot(previousProvider, refreshedProvider).models,
-          [previousProvider.models[0]],
-        );
-        assert.deepStrictEqual(
-          ProviderRegistry.mergeProviderSnapshot(previousProvider, failedProvider).models,
-          [...previousProvider.models],
-        );
-      },
-    );
+      assert.deepStrictEqual(
+        ProviderRegistry.mergeProviderSnapshot(previousProvider, refreshedProvider).models,
+        [previousProvider.models[0]],
+      );
+      assert.deepStrictEqual(
+        ProviderRegistry.mergeProviderSnapshot(previousProvider, failedProvider).models,
+        [...previousProvider.models],
+      );
+    });
 
     it("marks a ready catalog retained for one failed check", () => {
       const readyProvider = {
@@ -1582,7 +1609,11 @@ it.layer(
         const built = yield* ProviderInstanceRegistry.makeProviderInstanceRegistry({
           drivers: [driver],
           configMap: { [instanceId]: { driver: driverKind, enabled: true } },
-        }).pipe(Effect.provide(Layer.mock(SecretResolver.SecretResolver)({})));
+        }).pipe(
+          Effect.provide(
+            SecretResolver.layer({ drivers: [], secretProviders: Effect.succeed({}) }),
+          ),
+        );
         yield* Effect.gen(function* () {
           const registry = yield* ProviderRegistry.ProviderRegistry;
           const running = replay ? undefined : yield* registry.refresh().pipe(Effect.forkScoped);
@@ -2722,9 +2753,15 @@ it.layer(
             Effect.provide(
               ProviderRegistry.layer.pipe(
                 Layer.provide(
-                  Layer.mock(ProviderInstanceRegistryMutator.ProviderInstanceRegistryMutator)({
-                    rebuild: (ids) => Effect.sync(() => void rebuilt.push(ids)),
-                  }),
+                  Layer.succeed(
+                    ProviderInstanceRegistryMutator.ProviderInstanceRegistryMutator,
+                    ProviderInstanceRegistryMutator.ProviderInstanceRegistryMutator.of({
+                      reconcile: () => Effect.void,
+                      reloadSecrets: () => Effect.void,
+                      rebuild: (ids) => Effect.sync(() => void rebuilt.push(ids)),
+                      applySecret: () => Effect.succeed([]),
+                    }),
+                  ),
                 ),
                 Layer.provide(ProviderRegistryRebuildBarrier.layer),
                 Layer.provideMerge(
@@ -3784,62 +3821,54 @@ it.layer(
       ),
     );
 
-    it.effect.each([
-      {
-        settings: { env: { ANTHROPIC_BASE_URL: "https://hub.example.ts.net:8317" } },
-        baseUrl: "https://api.anthropic.com",
-        type: "customEndpoint",
-        label: "Custom API endpoint",
-      },
-    ])(
-      "uses the settings endpoint before the process endpoint: $type / $baseUrl",
-      ({ settings, baseUrl, type, label }) =>
-        Effect.gen(function* () {
-          const fileSystem = yield* FileSystem.FileSystem;
-          const path = yield* Path.Path;
-          const configDir = yield* fileSystem.makeTempDirectoryScoped({
-            prefix: "t3-claude-settings-",
-          });
-          yield* fileSystem.writeFileString(
-            path.join(configDir, "settings.json"),
-            JSON.stringify(settings),
-          );
-          const stateDir = yield* fileSystem.makeTempDirectoryScoped();
-          yield* fileSystem.makeDirectory(path.join(stateDir, ".claude"));
-          yield* fileSystem.writeFileString(
-            path.join(stateDir, ".claude", "settings.json"),
-            JSON.stringify({ env: { ANTHROPIC_BASE_URL: "https://state-dir.example" } }),
-          );
-          const status = yield* checkClaudeProviderStatus(
-            { ...defaultClaudeSettings, homePath: configDir },
-            claudeCapabilities({
-              tokenSource: "ANTHROPIC_AUTH_TOKEN",
-              apiKeySource: "none",
-              apiProvider: "firstParty",
-            }),
-            { ANTHROPIC_BASE_URL: baseUrl },
-            stateDir,
-          );
-          assert.strictEqual(status.status, "ready");
-          assert.strictEqual(status.auth.type, type);
-          assert.strictEqual(status.auth.label, label);
-        }).pipe(
-          Effect.provide(
-            layerMockSpawner((args) => {
-              const joined = args.join(" ");
-              if (joined === "--version") return { stdout: "1.0.0\n", stderr: "", code: 0 };
-              throw new Error(`Unexpected args: ${joined}`);
-            }),
-          ),
+    it.effect("uses the settings endpoint before the process endpoint", () =>
+      Effect.gen(function* () {
+        const fileSystem = yield* FileSystem.FileSystem;
+        const path = yield* Path.Path;
+        const configDir = yield* fileSystem.makeTempDirectoryScoped({
+          prefix: "t3-claude-settings-",
+        });
+        yield* fileSystem.writeFileString(
+          path.join(configDir, "settings.json"),
+          JSON.stringify({ env: { ANTHROPIC_BASE_URL: "https://hub.example.ts.net:8317" } }),
+        );
+        const stateDir = yield* fileSystem.makeTempDirectoryScoped();
+        yield* fileSystem.makeDirectory(path.join(stateDir, ".claude"));
+        yield* fileSystem.writeFileString(
+          path.join(stateDir, ".claude", "settings.json"),
+          JSON.stringify({ env: { ANTHROPIC_BASE_URL: "https://state-dir.example" } }),
+        );
+        const status = yield* checkClaudeProviderStatus(
+          { ...defaultClaudeSettings, homePath: configDir },
+          claudeCapabilities({
+            tokenSource: "ANTHROPIC_AUTH_TOKEN",
+            apiKeySource: "none",
+            apiProvider: "firstParty",
+          }),
+          { ANTHROPIC_BASE_URL: "https://api.anthropic.com" },
+          stateDir,
+        );
+        assert.strictEqual(status.status, "ready");
+        assert.strictEqual(status.auth.type, "customEndpoint");
+        assert.strictEqual(status.auth.label, "Custom API endpoint");
+        assert.strictEqual(status.auth.endpoint, "https://hub.example.ts.net:8317");
+      }).pipe(
+        Effect.provide(
+          layerMockSpawner((args) => {
+            const joined = args.join(" ");
+            if (joined === "--version") return { stdout: "1.0.0\n", stderr: "", code: 0 };
+            throw new Error(`Unexpected args: ${joined}`);
+          }),
         ),
+      ),
     );
 
-    it.effect.each(["https://api.anthropic.com"])(
-      "keeps Claude logged out when the instance endpoint is %s",
-      (baseUrl) =>
+    it.effect(
+      "keeps Claude logged out when the instance endpoint is https://api.anthropic.com",
+      () =>
         Effect.gen(function* () {
           const environment = yield* mergeProviderInstanceEnvironment(
-            [{ name: "ANTHROPIC_BASE_URL", value: baseUrl, sensitive: false }],
+            [{ name: "ANTHROPIC_BASE_URL", value: "https://api.anthropic.com", sensitive: false }],
             { ANTHROPIC_BASE_URL: "https://proxy.example/api" },
           );
           const status = yield* checkClaudeProviderStatus(

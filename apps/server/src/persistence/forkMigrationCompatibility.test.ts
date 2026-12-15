@@ -106,6 +106,12 @@ const forkLedgerAfterFoundation: ReadonlyArray<readonly [number, string]> = [
   [140, "TurnItemFoldPlanningIndexes"],
   [141, "LimitRecoveryWakeIndex"],
   [142, "PendingHandoffIndex"],
+  [143, "ThreadWorktreeLookupIndex"],
+  [144, "IssueThreadIndex"],
+  [145, "ScheduledTaskSendMode"],
+  [146, "SubagentResultTransferIndex"],
+  [147, "EffectOutboxPruneIndex"],
+  [148, "WorkflowStepThreadIndex"],
 ];
 const encodeJson = Schema.encodeEffect(Schema.fromJsonString(Schema.Unknown));
 

@@ -1,3 +1,4 @@
+import { mSource } from "gt-react";
 import { ProviderThreadContinuationSyncError } from "@t3tools/contracts";
 import {
   shouldOfferClaudeContinuationSync,
@@ -693,10 +694,10 @@ describe("shouldOfferClaudeContinuationSync", () => {
 
 describe("queued provider switch copy", () => {
   it("mentions local Claude sync only for eligible Claude switches", () => {
-    expect(getQueuedProviderSwitchDescription({ canSyncClaudeContinuation: true })).toContain(
-      "without using Claude",
-    );
-    expect(getQueuedProviderSwitchDescription({ canSyncClaudeContinuation: false })).toBe(
+    expect(
+      getQueuedProviderSwitchDescription({ canSyncClaudeContinuation: true }, mSource),
+    ).toContain("without using Claude");
+    expect(getQueuedProviderSwitchDescription({ canSyncClaudeContinuation: false }, mSource)).toBe(
       "Queued for the next turn. The provider switch is applied when you send your next message.",
     );
   });
@@ -761,11 +762,11 @@ describe("Claude continuation sync errors", () => {
       code,
       detail: "Technical backend detail",
     });
-    expect(describeClaudeContinuationSyncError(error)).toContain(expected);
+    expect(describeClaudeContinuationSyncError(error, mSource)).toContain(expected);
   });
 
   it("keeps an unexpected error message as a fallback", () => {
-    expect(describeClaudeContinuationSyncError(new Error("Connection closed"))).toBe(
+    expect(describeClaudeContinuationSyncError(new Error("Connection closed"), mSource)).toBe(
       "Connection closed",
     );
   });

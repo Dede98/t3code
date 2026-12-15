@@ -1679,14 +1679,14 @@ const makeNativeOperations = Effect.fn("PreviewManager.makeOperations")(function
     const beforeInput = (event: Electron.Event, input: Electron.Input): void => {
       syncMenuShortcuts(wc, input);
       const host = wc.hostWebContents;
-      // A quick modifier release can arrive before the renderer's switcher
-      // takes focus. Forward releases and cancellation too, so quick Ctrl+Tab
-      // never sticks open. Ordinary guest Escape still belongs to the page.
+      // The renderer's switcher leaves focus in the page, so the page also gets
+      // the modifier release or Escape that ends it. Forward both, or the list
+      // sticks open. Escape still reaches the page too.
       const switcherFollowUp =
         ((input.type === "keyUp" && ["Control", "Meta", "Alt", "Shift"].includes(input.key)) ||
           (input.type === "keyDown" && input.key === "Escape")) &&
         forwardedShortcuts.some(
-          ({ command }) => command === "thread.recentPrevious" || command === "thread.recentNext",
+          ({ command }) => command === "thread.recent.next" || command === "thread.recent.previous",
         );
       if (
         switcherFollowUp &&
@@ -1725,8 +1725,8 @@ const makeNativeOperations = Effect.fn("PreviewManager.makeOperations")(function
         if (PAGE_FIRST_FORWARDED_COMMANDS.has(forwarded.command)) return;
         event.preventDefault();
         if (
-          forwarded.command === "thread.recentPrevious" ||
-          forwarded.command === "thread.recentNext"
+          forwarded.command === "thread.recent.next" ||
+          forwarded.command === "thread.recent.previous"
         ) {
           host.send(THREAD_SWITCH_KEY_CHANNEL, {
             type: "keydown",
