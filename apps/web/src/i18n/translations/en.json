@@ -8516,6 +8516,8 @@
   "c5fc2d75a8e09dbd": "Path",
   "e33e526a47f7ef55": "Branch",
   "ab5f392a477e78d2": "Discard draft",
+  "db3bd8faae25403f": "Move out of Agent threads",
+  "1ad881f59eb5bdfc": "Move to Agent threads",
   "4764ea56fa675e1b": "Find in thread",
   "b0ee53f27b5d15c8": ["New thread on ", ["branch"]],
   "b57c98da94af259e": "Unpin thread",

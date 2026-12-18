@@ -17,6 +17,8 @@ export type ThreadActionMenuId =
   | "auto-settle"
   | "auto-settle:enabled"
   | "auto-settle:disabled"
+  | "shelve"
+  | "unshelve"
   | "snooze"
   | `snooze:${string}`
   | "unsnooze"
@@ -112,6 +114,8 @@ export interface ThreadActionMenuState {
   /** False where no inline title editor is rendered, such as sidebar search results. */
   readonly canRename?: boolean;
   readonly grouped?: boolean;
+  /** Where the thread is listed. Absent where a move would not show or the server has none. */
+  readonly listPlacement?: "agent" | "normal";
   /** The groups this thread can join. */
   readonly groups?: ReadonlyArray<ThreadGroup>;
   readonly branch: string | null;
@@ -203,6 +207,22 @@ export function isThreadTriageAction(action: string): boolean {
     action === "unsnooze" ||
     action.startsWith("snooze:")
   );
+}
+
+function shelfMenuItems(
+  placement: ThreadActionMenuState["listPlacement"],
+  resolve: MessageResolver,
+  icon?: string,
+): ReadonlyArray<ContextMenuItem<ThreadActionMenuId>> {
+  if (placement === undefined) return [];
+  return [
+    {
+      ...(placement === "agent"
+        ? { id: "unshelve" as const, label: resolve(msg("Move out of Agent threads")) }
+        : { id: "shelve" as const, label: resolve(msg("Move to Agent threads")) }),
+      ...(icon === undefined ? {} : { icon }),
+    },
+  ];
 }
 
 /** Lists the groups to join. With none to join, the entry opens the dialog for a new group. */
@@ -428,6 +448,7 @@ export function buildSidebarThreadMenuItems(
             : []),
         ]
       : []),
+    ...shelfMenuItems(state.listPlacement, resolve),
     ...(state.canMoveWorkspace
       ? [
           {
@@ -603,6 +624,7 @@ export function buildThreadActionMenuItems(
     ...(state.grouped !== undefined
       ? buildGroupMenuItems({ grouped: state.grouped, groups: state.groups ?? [] }, resolve)
       : []),
+    ...shelfMenuItems(state.listPlacement, resolve, "bot"),
     {
       id: "rename",
       label: resolve(msg("Rename thread")),

@@ -13,6 +13,7 @@ import {
   type OrchestrationV2CreationSource,
   type OrchestrationV2DelegatedFrom,
   type OrchestrationV2WorkflowOrigin,
+  type ThreadListPlacement,
   type OrchestrationV2LinkOrigin,
   type OrchestrationV2LinkedSender,
   type OrchestrationV2ProviderThreadNativeMetadata,
@@ -144,6 +145,8 @@ export interface ThreadLaunchInput {
   readonly workflowRun?: OrchestrationV2WorkflowOrigin;
   /** The thread whose agent asked for this launch. */
   readonly launchedByThreadId?: ThreadId;
+  /** Where thread lists show it, when the launch says so. */
+  readonly listPlacement?: ThreadListPlacement;
 }
 
 type PreparationInput = Pick<
@@ -1698,6 +1701,7 @@ const make = Effect.gen(function* () {
               ...(input.launchedByThreadId === undefined
                 ? {}
                 : { launchedByThreadId: input.launchedByThreadId }),
+              ...(input.listPlacement === undefined ? {} : { listPlacement: input.listPlacement }),
               createdBy: input.createdBy,
               creationSource: input.creationSource,
               ...(initialMessage === undefined

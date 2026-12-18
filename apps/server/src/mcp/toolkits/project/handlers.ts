@@ -625,6 +625,17 @@ const launchesThread = McpToolAccess.startsThreads(
           )?.supportedRuntimeModes,
         });
       }
+      // Fork: a linked environment's agent has no thread here to name as the starter, so its
+      // launch is shelved by placement. A delegated task or workflow step lists with its parent.
+      const listPlacement =
+        input.delegatedFrom !== undefined || input.workflowRun !== undefined
+          ? undefined
+          : input.shelve === false
+            ? ("normal" as const)
+            : input.shelve === true ||
+                (caller === undefined && scope.client?.senderThread !== undefined)
+              ? ("agent" as const)
+              : undefined;
       const result = yield* ThreadMessageIntake.launchThread({
         commandId,
         threadId,
@@ -657,6 +668,7 @@ const launchesThread = McpToolAccess.startsThreads(
         createdBy: "agent",
         creationSource: "mcp",
         ...(caller === undefined ? {} : { launchedByThreadId: caller.id }),
+        ...(listPlacement === undefined ? {} : { listPlacement }),
         ...(linkOrigin === undefined ? {} : { linkOrigin }),
         // Kept only alongside linkOrigin: thread.create drops it otherwise.
         ...(input.delegatedFrom === undefined ? {} : { delegatedFrom: input.delegatedFrom }),

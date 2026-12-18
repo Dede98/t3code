@@ -110,6 +110,8 @@ export const layer: Layer.Layer<ThreadForkServiceV2> = Layer.succeed(
         handoff: _handoff,
         // A side chat or a hidden fork joins no group, and no fork does while Thread groups is off.
         group: _group,
+        // Fork: a fork is the user's own thread, wherever its source is listed.
+        listPlacement: _listPlacement,
         ...inherited
       } = input.sourceProjection.thread;
       const targetThread: OrchestrationV2AppThread = {

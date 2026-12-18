@@ -344,6 +344,11 @@ export const OrchestratorMcpCreateThreadsInput = Schema.Struct({
     Schema.isMinLength(1),
     Schema.isMaxLength(20),
   ),
+  shelve: Schema.optional(
+    Schema.Boolean.annotate({
+      description: "`false` lists them with the user's own threads. Default: under Agent threads.",
+    }),
+  ),
   clientRequestId: Schema.optional(OrchestratorMcpClientRequestId),
 });
 export type OrchestratorMcpCreateThreadsInput = typeof OrchestratorMcpCreateThreadsInput.Type;

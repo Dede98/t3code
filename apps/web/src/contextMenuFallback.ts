@@ -130,6 +130,14 @@ const ICON_PATHS: Record<string, ReadonlyArray<{ tag: string; attrs: Record<stri
     },
     { tag: "circle", attrs: { cx: "12", cy: "12", r: "3" } },
   ],
+  bot: [
+    { tag: "path", attrs: { d: "M12 8V4H8" } },
+    { tag: "rect", attrs: { width: "16", height: "12", x: "4", y: "8", rx: "2" } },
+    { tag: "path", attrs: { d: "M2 14h2" } },
+    { tag: "path", attrs: { d: "M20 14h2" } },
+    { tag: "path", attrs: { d: "M15 13v2" } },
+    { tag: "path", attrs: { d: "M9 13v2" } },
+  ],
   ungroup: [
     { tag: "rect", attrs: { width: "8", height: "6", x: "5", y: "4", rx: "1" } },
     { tag: "rect", attrs: { width: "8", height: "6", x: "11", y: "14", rx: "1" } },

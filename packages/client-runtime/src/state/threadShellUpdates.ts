@@ -5,6 +5,7 @@ import type {
   ReorderActiveThreadInput,
   ReorderPinnedThreadInput,
   SetThreadAutoSettleInput,
+  SetThreadListPlacementInput,
   SnoozeThreadInput,
   UnsettleThreadInput,
   UpdateThreadMetadataInput,
@@ -76,6 +77,10 @@ export const setAutoSettle =
     ...thread,
     autoSettleDisabledAt: input.enabled ? null : (thread.autoSettleDisabledAt ?? now),
   });
+
+export const setListPlacement =
+  (input: Pick<SetThreadListPlacementInput, "placement">): ThreadShellUpdate =>
+  (thread) => ({ ...thread, listPlacement: input.placement });
 
 export const pin =
   (input: Pick<PinThreadInput, "orderKey">): ThreadShellUpdate =>

@@ -8725,6 +8725,8 @@
   "c5fc2d75a8e09dbd": "Pfad",
   "e33e526a47f7ef55": "Branch",
   "ab5f392a477e78d2": "Entwurf verwerfen",
+  "db3bd8faae25403f": "Aus Agent-Threads herausnehmen",
+  "1ad881f59eb5bdfc": "Zu Agent-Threads verschieben",
   "4764ea56fa675e1b": "Im Thread suchen",
   "b0ee53f27b5d15c8": ["Neuer Thread auf ", ["branch"]],
   "b57c98da94af259e": "Thread loslösen",

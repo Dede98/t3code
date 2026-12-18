@@ -726,6 +726,15 @@ it.effect(
         assert.ok(shell);
         assert.equal(shell.autoSettleDisabledAt == null, enabled);
       }
+      for (const placement of ["agent", "normal"] as const) {
+        yield* orchestrator.dispatch({
+          type: "thread.list-placement.set",
+          commandId: CommandId.make(`list-placement-${placement}`),
+          threadId,
+          placement,
+        });
+        assert.equal((yield* projections.getThreadShell(threadId))?.listPlacement, placement);
+      }
       yield* sql`INSERT INTO orchestration_v2_projection_messages
       (message_id, thread_id, run_id, node_id, role, streaming, created_at, updated_at, payload_json)
       VALUES ('obsolete', ${threadId}, NULL, NULL, 'assistant', 0, ${DateTime.formatIso(now)}, ${DateTime.formatIso(now)}, '{"obsolete":true}')`;

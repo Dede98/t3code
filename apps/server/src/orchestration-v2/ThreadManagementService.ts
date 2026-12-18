@@ -111,11 +111,15 @@ export function withCreationProvenance(
         initialMessage: _initialMessage,
         workflowRun: _workflowRun,
         launchedByThreadId: _launchedByThreadId,
+        listPlacement: _listPlacement,
         ...rest
       } = command;
       return { ...rest, ...provenance };
     }
-    case "message.dispatch":
+    case "message.dispatch": {
+      const { endBackgroundWork: _endBackgroundWork, ...rest } = command;
+      return { ...rest, ...provenance };
+    }
     case "runtime-request.respond":
     case "thread.fork":
     case "thread.merge_back":

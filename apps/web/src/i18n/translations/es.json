@@ -8666,6 +8666,8 @@
   "c5fc2d75a8e09dbd": "Ruta",
   "e33e526a47f7ef55": "Rama",
   "ab5f392a477e78d2": "Descartar borrador",
+  "db3bd8faae25403f": "Sacar de Hilos de agentes",
+  "1ad881f59eb5bdfc": "Mover a Hilos de agentes",
   "4764ea56fa675e1b": "Buscar en el hilo",
   "b0ee53f27b5d15c8": ["Nuevo hilo en ", ["branch"]],
   "b57c98da94af259e": "Desfijar hilo",

@@ -258,6 +258,13 @@ export const OrchestrationV2AppThreadLineage = Schema.Struct({
 export type OrchestrationV2AppThreadLineage = typeof OrchestrationV2AppThreadLineage.Type;
 
 /**
+ * Fork: where thread lists show a thread. Absent, a thread another thread's agent started is
+ * shelved under "Agent threads" and every other thread is listed normally.
+ */
+export const ThreadListPlacement = Schema.Literals(["agent", "normal"]);
+export type ThreadListPlacement = typeof ThreadListPlacement.Type;
+
+/**
  * Subagents and side chats live inside their parent's view, and a workflow run's agent steps
  * inside the run's, never in thread lists.
  */
@@ -651,6 +658,7 @@ export const OrchestrationV2AppThread = Schema.Struct({
   guestShare: Schema.optional(Schema.NullOr(ThreadGuestShare)),
   pinnedAt: Schema.optional(Schema.NullOr(Schema.DateTimeUtc)),
   autoSettleDisabledAt: Schema.optional(Schema.NullOr(Schema.DateTimeUtc)),
+  listPlacement: Schema.optional(ThreadListPlacement),
   pinOrderKey: Schema.optional(Schema.NullOr(TrimmedNonEmptyString)),
   activeOrderKey: Schema.optional(Schema.NullOr(TrimmedNonEmptyString)),
   activeOrderAt: Schema.optional(Schema.NullOr(Schema.DateTimeUtc)),
@@ -2512,6 +2520,7 @@ export const OrchestrationV2DomainEvent = Schema.Union([
       "thread.unsnoozed",
       "thread.pinned",
       "thread.auto-settle-set",
+      "thread.list-placement-set",
       "thread.unpinned",
       "thread.pin-reordered",
       "thread.active-reordered",
@@ -2792,6 +2801,7 @@ export const OrchestrationV2ThreadShell = Schema.Struct({
   limitRecovery: Schema.optional(Schema.NullOr(OrchestrationV2LimitRecovery)),
   pinnedAt: Schema.optional(Schema.NullOr(Schema.DateTimeUtc)),
   autoSettleDisabledAt: Schema.optional(Schema.NullOr(Schema.DateTimeUtc)),
+  listPlacement: Schema.optional(ThreadListPlacement),
   pinOrderKey: Schema.optional(Schema.NullOr(TrimmedNonEmptyString)),
   activeOrderKey: Schema.optional(Schema.NullOr(TrimmedNonEmptyString)),
   activeOrderAt: Schema.optional(Schema.NullOr(Schema.DateTimeUtc)),
@@ -2884,6 +2894,7 @@ export const OrchestrationV2ThreadShellPatch = Schema.Struct({
   limitRecovery: OrchestrationV2ThreadShell.fields.limitRecovery,
   pinnedAt: OrchestrationV2ThreadShell.fields.pinnedAt,
   autoSettleDisabledAt: OrchestrationV2ThreadShell.fields.autoSettleDisabledAt,
+  listPlacement: OrchestrationV2ThreadShell.fields.listPlacement,
   pinOrderKey: OrchestrationV2ThreadShell.fields.pinOrderKey,
   activeOrderKey: OrchestrationV2ThreadShell.fields.activeOrderKey,
   activeOrderAt: OrchestrationV2ThreadShell.fields.activeOrderAt,
@@ -3396,6 +3407,7 @@ export const OrchestrationV2DomainEventJson = Schema.Union([
       "thread.unsnoozed",
       "thread.pinned",
       "thread.auto-settle-set",
+      "thread.list-placement-set",
       "thread.unpinned",
       "thread.pin-reordered",
       "thread.active-reordered",
@@ -3573,6 +3585,8 @@ export const OrchestrationV2Command = Schema.Union([
     workflowRun: Schema.optional(OrchestrationV2WorkflowOrigin),
     /** Only the server sets this, for a thread an agent's MCP call started from another thread. */
     launchedByThreadId: Schema.optional(ThreadId),
+    /** Only the server sets this, when an agent's launch says where the thread is listed. */
+    listPlacement: Schema.optional(ThreadListPlacement),
     importedNativeThread: Schema.optional(
       Schema.Struct({
         ref: Schema.Struct({
@@ -3670,6 +3684,12 @@ export const OrchestrationV2Command = Schema.Union([
     commandId: CommandId,
     threadId: ThreadId,
     enabled: Schema.Boolean,
+  }),
+  Schema.Struct({
+    type: Schema.Literal("thread.list-placement.set"),
+    commandId: CommandId,
+    threadId: ThreadId,
+    placement: ThreadListPlacement,
   }),
   Schema.Struct({
     type: Schema.Literal("thread.pin"),
@@ -3880,6 +3900,11 @@ export const OrchestrationV2Command = Schema.Union([
     idleCompaction: Schema.optional(OrchestrationV2IdleCompaction),
     /** Start a new provider session without the thread's earlier context. Never steers. */
     freshContext: Schema.optional(Schema.Boolean),
+    /**
+     * Server only: an account switch may end background work still running in the session it
+     * replaces. Without it such a switch is refused.
+     */
+    endBackgroundWork: Schema.optional(Schema.Literal(true)),
     /** Asks the run for a result as data matching this JSON Schema. Never steers. */
     outputSchema: Schema.optional(Schema.Record(Schema.String, Schema.Json)),
     commandId: CommandId,

@@ -6564,7 +6564,10 @@ export const makeClaudeAdapter = Effect.fn("makeClaudeAdapter")(function* (
     Effect.provideService(Path.Path, path),
   );
   const continuationLock = Semaphore.makeUnsafe(1);
-  const liveNativeThreads = new Map<string, Effect.Effect<boolean>>();
+  const liveNativeThreads = new Map<
+    string,
+    { readonly busy: Effect.Effect<boolean>; readonly turnActive: Effect.Effect<boolean> }
+  >();
   const loadModelCatalog = (
     adapterOptions.modelCatalog ?? Effect.succeed(BUNDLED_CLAUDE_MODEL_CATALOG)
   ).pipe(
@@ -6832,8 +6835,11 @@ export const makeClaudeAdapter = Effect.fn("makeClaudeAdapter")(function* (
           detail: "Enable Claude cross-account continuation before syncing history.",
         });
       }
-      const busy = liveNativeThreads.get(syncInput.nativeThreadId);
-      if (busy !== undefined && (yield* busy)) {
+      const live = liveNativeThreads.get(syncInput.nativeThreadId);
+      if (
+        live !== undefined &&
+        (yield* syncInput.allowBackgroundWork === true ? live.turnActive : live.busy)
+      ) {
         return yield* new ProviderThreadContinuationSyncError({
           code: "turn-active",
           detail: "Wait for the running Claude turn before syncing history.",
@@ -6905,7 +6911,7 @@ export const makeClaudeAdapter = Effect.fn("makeClaudeAdapter")(function* (
         );
         const events = yield* Queue.unbounded<ProviderAdapter.ProviderAdapterEvent>();
         const activeTurn = yield* Ref.make<ActiveClaudeTurnContext | null>(null);
-        const ownedNativeThreads = new Map<string, Effect.Effect<boolean>>();
+        const ownedNativeThreads = new Map<string, object>();
         const taskOutputTails = new Map<
           string,
           { readonly fiber: Fiber.Fiber<void>; readonly stop: Deferred.Deferred<void> }
@@ -15328,15 +15334,19 @@ export const makeClaudeAdapter = Effect.fn("makeClaudeAdapter")(function* (
           nativeThreadId: string,
           queryPolicy: Effect.Success<ReturnType<typeof queryPolicyForTurn>>,
         ) {
-          const isBusy = Ref.get(activeTurn).pipe(
-            Effect.flatMap((turn) =>
-              turn !== null
-                ? Effect.succeed(true)
-                : (runtime.hasPendingBackgroundWork ?? Effect.succeed(false)),
+          const turnActive = Ref.get(activeTurn).pipe(Effect.map((turn) => turn !== null));
+          const live = {
+            turnActive,
+            busy: turnActive.pipe(
+              Effect.flatMap((active) =>
+                active
+                  ? Effect.succeed(true)
+                  : (runtime.hasPendingBackgroundWork ?? Effect.succeed(false)),
+              ),
             ),
-          );
-          ownedNativeThreads.set(nativeThreadId, isBusy);
-          liveNativeThreads.set(nativeThreadId, isBusy);
+          };
+          ownedNativeThreads.set(nativeThreadId, live);
+          liveNativeThreads.set(nativeThreadId, live);
           const mcpSession = yield* mcpSessions.read(turnInput.threadId);
           // Claude Code defers its goal Stop hook only for its own background tasks, so a goal
           // re-prompts in a loop while T3 work that will wake this thread is still running.

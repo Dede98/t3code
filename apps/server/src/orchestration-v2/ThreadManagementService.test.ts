@@ -127,6 +127,7 @@ it("stamps authoritative provenance on commands that create threads or messages"
     },
     // Nor name the thread whose agent started it.
     launchedByThreadId: ThreadId.make("thread:elsewhere"),
+    listPlacement: "agent",
   };
 
   const stamped = ThreadManagementService.withCreationProvenance(command, {
@@ -139,6 +140,26 @@ it("stamps authoritative provenance on commands that create threads or messages"
   expect(stamped).not.toHaveProperty("initialMessage");
   expect(stamped).not.toHaveProperty("workflowRun");
   expect(stamped).not.toHaveProperty("launchedByThreadId");
+  expect(stamped).not.toHaveProperty("listPlacement");
+
+  // Only a usage-limit move may end a session's background work, so a client cannot ask for it.
+  const message = ThreadManagementService.withCreationProvenance(
+    {
+      type: "message.dispatch",
+      commandId: CommandId.make("command:client-message"),
+      threadId: ThreadId.make("thread:client"),
+      messageId: MessageId.make("message:client-message"),
+      text: "Continue",
+      attachments: [],
+      dispatchMode: { type: "start_immediately" },
+      createdBy: "agent",
+      creationSource: "mcp",
+      endBackgroundWork: true,
+    },
+    { createdBy: "user", creationSource: "web" },
+  );
+  expect(message).toMatchObject({ createdBy: "user", creationSource: "web" });
+  expect(message).not.toHaveProperty("endBackgroundWork");
 });
 
 it.effect(

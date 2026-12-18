@@ -160,17 +160,31 @@ export function resolveListedAncestorThreadRef(
   return ref;
 }
 
-/**
- * Whether a thread sits on the agent threads shelf: an agent started it from another thread as a
- * top-level thread of its own. Pinning one claims it, so it lists with the user's pins. One in
- * a thread group (Labs) lists with its group instead.
- */
-export function isAgentStartedThread(
+/** Where a thread is listed: as the user or an agent placed it, else by who started it. */
+export function threadListPlacement(
+  thread: Pick<EnvironmentThreadShell, "lineage" | "listPlacement">,
+): NonNullable<EnvironmentThreadShell["listPlacement"]> {
+  return (
+    thread.listPlacement ?? (thread.lineage.launchedByThreadId === undefined ? "normal" : "agent")
+  );
+}
+
+/** Whether moving a thread on or off the shelf shows: pins, groups and nested threads list elsewhere. */
+export function canPlaceThreadInList(
   thread: Pick<EnvironmentThreadShell, "lineage" | "pinnedAt" | "group">,
 ): boolean {
-  return (
-    thread.lineage.launchedByThreadId !== undefined && thread.pinnedAt == null && !thread.group
-  );
+  return thread.pinnedAt == null && !thread.group && isListedThreadLineage(thread.lineage);
+}
+
+/**
+ * Whether a thread sits on the agent threads shelf: an agent started it from another thread as a
+ * top-level thread of its own, or it was placed there. Pinning one claims it, so it lists with
+ * the user's pins. One in a thread group (Labs) lists with its group instead.
+ */
+export function isAgentStartedThread(
+  thread: Pick<EnvironmentThreadShell, "lineage" | "listPlacement" | "pinnedAt" | "group">,
+): boolean {
+  return threadListPlacement(thread) === "agent" && thread.pinnedAt == null && !thread.group;
 }
 
 /** The title of the thread that started `thread`, or null when the client holds no such thread. */

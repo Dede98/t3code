@@ -41,6 +41,7 @@ import { closeThreadPopout, isThreadPoppedOut, threadPopoutsSupported } from "..
 import { buildThreadRouteParams } from "../threadRoutes";
 import { threadChipCopyTarget } from "@t3tools/client-runtime/thread-reference";
 import { threadCanStartHandoff } from "@t3tools/client-runtime/state/peerLinks";
+import { canPlaceThreadInList, threadListPlacement } from "@t3tools/client-runtime/state/threads";
 import { openThreadWorkspaceDialog, readCanMoveThreadWorkspace } from "../state/threadWorkspace";
 import { openThreadHandoffDialog, readCanMoveThreads } from "../state/threadHandoff";
 import { threadEnvironment } from "../state/threads";
@@ -49,6 +50,7 @@ import { readEnvironmentScope } from "../state/session";
 import {
   readEnvironmentServerConfigLoaded,
   readEnvironmentSupportsAutoSettleOptOut,
+  readEnvironmentSupportsListPlacement,
   readProjects,
   readThreadShell,
 } from "../state/entities";
@@ -101,6 +103,7 @@ export function useThreadActionMenu(input: {
     pinThread,
     confirmAndUnpinThread,
     setThreadAutoSettle,
+    setThreadListPlacement,
     archiveThread,
     deleteThread,
     markThreadUnread,
@@ -159,6 +162,10 @@ export function useThreadActionMenu(input: {
         isPoppedOut: wasPoppedOut,
         canRename: onStartRename !== undefined,
         ...(groups ? { grouped: !!thread.group, groups } : {}),
+        ...(readEnvironmentSupportsListPlacement(threadRef.environmentId) &&
+        canPlaceThreadInList(thread)
+          ? { listPlacement: threadListPlacement(thread) }
+          : {}),
         branch: thread.branch ?? null,
         isPinned: thread.pinnedAt != null,
         isSettled: supports.settlement && thread.settledOverride === "settled",
@@ -310,6 +317,10 @@ export function useThreadActionMenu(input: {
           );
           return;
         }
+        case "shelve":
+        case "unshelve":
+          void setThreadListPlacement(threadRef, action === "shelve" ? "agent" : "normal");
+          return;
         case "auto-settle:enabled":
         case "auto-settle:disabled":
           await reportFailure(m(msg("Failed to update auto-settle")), () =>

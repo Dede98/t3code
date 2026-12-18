@@ -13,6 +13,8 @@ import { ProviderInstanceRegistry } from "./ProviderInstanceRegistry.ts";
 export interface ProviderThreadContinuationSyncShape {
   readonly sync: (
     input: ProviderThreadContinuationSyncInput,
+    /** Server callers that are about to end the session's idle background work. */
+    options?: { readonly allowBackgroundWork?: boolean },
   ) => Effect.Effect<ProviderThreadContinuationSyncResult, ProviderThreadContinuationSyncError>;
 }
 
@@ -26,7 +28,7 @@ export const makeProviderThreadContinuationSync = Effect.gen(function* () {
   const registry = yield* ProviderInstanceRegistry;
   const barrier = yield* ProviderRegistryRebuildBarrier;
   return ProviderThreadContinuationSync.of({
-    sync: Effect.fn("ProviderThreadContinuationSync.sync")(function* (input) {
+    sync: Effect.fn("ProviderThreadContinuationSync.sync")(function* (input, options) {
       const projection = yield* projections.getThreadProjection(input.threadId).pipe(
         Effect.tapError(Effect.logWarning),
         Effect.mapError(
@@ -79,6 +81,7 @@ export const makeProviderThreadContinuationSync = Effect.gen(function* () {
         ...(providerThread.nativeConversationHeadRef?.nativeId
           ? { expectedAssistantUuid: providerThread.nativeConversationHeadRef.nativeId }
           : {}),
+        ...(options?.allowBackgroundWork === true ? { allowBackgroundWork: true } : {}),
       });
       return {
         threadId: input.threadId,

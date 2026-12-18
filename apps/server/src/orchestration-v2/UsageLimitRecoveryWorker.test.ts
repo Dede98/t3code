@@ -201,6 +201,77 @@ const failedThread = (failedAgoMs: number, resetAgoMs: number) => {
   return candidate;
 };
 
+it.effect("a move that cannot go through yet is tried again and not armed meanwhile", () =>
+  Effect.gen(function* () {
+    yield* TestClock.setTime(nowMs);
+    const settings = { autoResumeLimitedThreads: true, failoverLimitedThreads: true };
+    const steps = yield* Queue.unbounded<string>();
+    const step = (name: string) =>
+      Clock.currentTimeMillis.pipe(
+        Effect.flatMap((atMs) => Queue.offer(steps, `${name}@${(atMs - nowMs) / 1000}`)),
+      );
+    const outcomes: Array<UsageLimitFailover.LimitFailoverOutcome> = [
+      { type: "retry", reason: "The move did not go through." },
+      { type: "retry", reason: "The move did not go through." },
+      { type: "stay", reason: "No other account can continue." },
+    ];
+    const baseRuntime = ProviderReplayHarness.layerWithRegistry(
+      { name: "usage-limit-failover-retry" },
+      ProviderAdapterRegistry.layerFromAdapters([]),
+      { databaseLayer: SqlitePersistence.layerMemory, runEffectWorker: false, settings },
+    );
+    const candidate = { ...failedThread(1000, -HOUR_MS), latestRunModel: "claude-test" };
+    const scripted = Layer.mergeAll(
+      Layer.effect(
+        ProjectionStore.ProjectionStoreV2,
+        Effect.gen(function* () {
+          const store = yield* ProjectionStore.ProjectionStoreV2;
+          return ProjectionStore.ProjectionStoreV2.of({
+            ...store,
+            getLimitRecoveryCandidates: () => Effect.succeed([candidate]),
+          });
+        }),
+      ),
+      Layer.effect(
+        Orchestrator.OrchestratorV2,
+        Effect.gen(function* () {
+          const orchestrator = yield* Orchestrator.OrchestratorV2;
+          return Orchestrator.OrchestratorV2.of({
+            ...orchestrator,
+            noteLimitFailover: () => step("note"),
+            autoArmLimitRecovery: () => step("arm"),
+          });
+        }),
+      ),
+    ).pipe(Layer.provide(baseRuntime));
+    const workerDeps = Layer.mergeAll(
+      baseRuntime,
+      scripted,
+      Scheduler.layer,
+      Layer.succeed(UsageLimitFailover.UsageLimitFailover, {
+        attempt: () => step("attempt").pipe(Effect.as(outcomes.shift()!)),
+        launchSelection: ({ modelSelection }) => Effect.succeed(modelSelection),
+      }),
+      ServerSettings.layerTest(settings),
+    );
+
+    yield* Effect.gen(function* () {
+      yield* Layer.build(UsageLimitRecoveryWorker.layer);
+      yield* TestClock.adjust("2 minutes");
+      // Ticks between two tries skip the thread: arming it would end the tries.
+      assert.deepEqual(Array.from(yield* Queue.takeN(steps, 7)), [
+        "attempt@0",
+        "note@0",
+        "attempt@60",
+        "note@60",
+        "attempt@120",
+        "note@120",
+        "arm@120",
+      ]);
+    }).pipe(Effect.provide(workerDeps));
+  }),
+);
+
 describe("limitRecoveryCommand arming", () => {
   it("does not freshly arm a failure whose reset passed days ago", () => {
     const thread = failedThread(5 * 24 * HOUR_MS, 4 * 24 * HOUR_MS);

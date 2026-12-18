@@ -362,6 +362,7 @@ export function applyOrchestrationV2ProjectionEvent(
     case "thread.snoozed":
     case "thread.unsnoozed":
     case "thread.auto-settle-set":
+    case "thread.list-placement-set":
     case "thread.pinned":
     case "thread.unpinned":
     case "thread.pin-reordered":

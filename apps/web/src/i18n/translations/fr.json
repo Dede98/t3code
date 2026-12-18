@@ -8713,6 +8713,8 @@
   "c5fc2d75a8e09dbd": "Chemin",
   "e33e526a47f7ef55": "Branche",
   "ab5f392a477e78d2": "Abandonner le brouillon",
+  "db3bd8faae25403f": "Retirer de Fils des agents",
+  "1ad881f59eb5bdfc": "Déplacer vers Fils des agents",
   "4764ea56fa675e1b": "Rechercher dans le fil",
   "b0ee53f27b5d15c8": ["Nouveau fil sur ", ["branch"]],
   "b57c98da94af259e": "Désépingler le fil",

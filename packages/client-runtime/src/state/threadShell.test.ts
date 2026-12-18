@@ -1394,6 +1394,20 @@ describe("agent-started threads", () => {
     expect(isAgentStartedThread({ lineage: lineage(), pinnedAt: null })).toBe(false);
   });
 
+  it("lists a thread where it was placed, whoever started it", () => {
+    expect(
+      isAgentStartedThread({
+        lineage: lineage(starterId),
+        listPlacement: "normal",
+        pinnedAt: null,
+      }),
+    ).toBe(false);
+    // A linked machine's agent has no thread here to name as the starter.
+    expect(
+      isAgentStartedThread({ lineage: lineage(), listPlacement: "agent", pinnedAt: null }),
+    ).toBe(true);
+  });
+
   it("names the starter only when this environment's thread is loaded", () => {
     const thread = { environmentId, lineage: lineage(starterId) };
     const starter = { id: starterId, environmentId, title: "Orchestrator" };

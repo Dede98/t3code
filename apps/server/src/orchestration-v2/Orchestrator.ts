@@ -535,6 +535,16 @@ export interface OrchestratorV2Shape {
     readonly threadId: ThreadId;
     readonly limitRecovery: OrchestrationV2LimitRecoveryUpdate;
   }) => Effect.Effect<void, OrchestratorV2Error>;
+  /**
+   * Fork: says in the thread how moving a usage-limited run to another account went. One item
+   * per run, rewritten in place. Best effort; a failed write is logged.
+   */
+  readonly noteLimitFailover: (input: {
+    readonly threadId: ThreadId;
+    readonly runId: RunId;
+    readonly title: string;
+    readonly message: string;
+  }) => Effect.Effect<void>;
   readonly searchThreadStream: (
     input: OrchestrationV2SearchThreadInput,
   ) => Stream.Stream<OrchestrationV2SearchThreadResult, OrchestratorV2Error>;
@@ -773,6 +783,7 @@ function commandThreadId(command: OrchestrationV2ServerCommand): ThreadId {
     case "thread.snooze":
     case "thread.unsnooze":
     case "thread.auto-settle.set":
+    case "thread.list-placement.set":
     case "thread.pin":
     case "thread.unpin":
     case "thread.pin.reorder":
@@ -4753,6 +4764,7 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
           ? {}
           : { launchedByThreadId: command.launchedByThreadId }),
       },
+      ...(command.listPlacement === undefined ? {} : { listPlacement: command.listPlacement }),
       forkedFrom: null,
       createdAt: now,
       updatedAt: now,
@@ -5096,6 +5108,7 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
           | "thread.snooze"
           | "thread.unsnooze"
           | "thread.auto-settle.set"
+          | "thread.list-placement.set"
           | "thread.pin"
           | "thread.unpin"
           | "thread.pin.reorder"
@@ -5307,6 +5320,7 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
         command.type === "thread.snooze" ||
         command.type === "thread.unsnooze" ||
         command.type === "thread.auto-settle.set" ||
+        command.type === "thread.list-placement.set" ||
         command.type === "thread.pin" ||
         command.type === "thread.unpin" ||
         command.type === "thread.pin.reorder" ||
@@ -5910,6 +5924,13 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
             updatedAt: unchanged ? thread.updatedAt : now,
           };
         }
+        case "thread.list-placement.set": {
+          const current =
+            thread.listPlacement ??
+            (thread.lineage.launchedByThreadId === undefined ? "normal" : "agent");
+          if (command.placement === current) return thread;
+          return { ...thread, listPlacement: command.placement, updatedAt: now };
+        }
         case "thread.pin": {
           const alreadyPinned = thread.pinnedAt != null;
           const promotes = thread.settledOverride === "settled" || thread.snoozedUntil != null;
@@ -6506,6 +6527,8 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
           return "thread.unsnoozed" as const;
         case "thread.auto-settle.set":
           return "thread.auto-settle-set" as const;
+        case "thread.list-placement.set":
+          return "thread.list-placement-set" as const;
         case "thread.pin":
           return "thread.pinned" as const;
         case "thread.unpin":
@@ -9742,6 +9765,11 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
         if (freshContext && command.scheduledTaskId !== undefined) continue;
         // A handoff starts its own session, so the busy one stays up, as for a queued handoff.
         if (!freshContext && providerSwitchPlan?.transition.type !== "restart_and_resume") {
+          continue;
+        }
+        // Fork: a usage-limit failover moves anyway; the limited account cannot use that work.
+        if (!freshContext && command.endBackgroundWork === true) {
+          sessionsToDetach.push(detaching);
           continue;
         }
         return yield* new OrchestratorDispatchError({
@@ -18525,6 +18553,7 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
       case "thread.snooze":
       case "thread.unsnooze":
       case "thread.auto-settle.set":
+      case "thread.list-placement.set":
       case "thread.pin":
       case "thread.unpin":
       case "thread.pin.reorder":
@@ -20233,6 +20262,80 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
           );
         }),
       );
+    }),
+    noteLimitFailover: Effect.fn("OrchestratorV2.noteLimitFailover")(function (input) {
+      return threadDispatch
+        .withLock(
+          input.threadId,
+          Effect.gen(function* () {
+            const records = yield* projectionStore
+              .getThreadRecords(input.threadId, ["runs", "turnItems"], {
+                runIds: [input.runId],
+                turnItemRunId: input.runId,
+                turnItemTypes: ["error", "system_notice"],
+              })
+              .pipe(
+                Effect.mapError(
+                  (cause) => new OrchestratorProjectionError({ threadId: input.threadId, cause }),
+                ),
+              );
+            const run = records.runs.find((candidate) => candidate.id === input.runId);
+            const failure = records.turnItems.findLast((item) => item.type === "error");
+            // The limit stop is gone once the run resumed or its items were rolled back.
+            if (run === undefined || run.status !== "failed" || failure === undefined) return;
+            const id = idAllocator.derive.runSignalTurnItem({
+              runId: run.id,
+              signal: "limit-failover",
+            });
+            const existing = records.turnItems.find((item) => item.id === id);
+            if (
+              existing?.type === "system_notice" &&
+              existing.title === input.title &&
+              existing.message === input.message
+            ) {
+              return;
+            }
+            const now = yield* DateTime.now;
+            yield* writeSystemEvents([
+              {
+                type: "turn-item.updated",
+                threadId: input.threadId,
+                runId: run.id,
+                ...(failure.nodeId === null ? {} : { nodeId: failure.nodeId }),
+                providerInstanceId: run.providerInstanceId,
+                occurredAt: now,
+                payload: {
+                  id,
+                  threadId: input.threadId,
+                  runId: run.id,
+                  nodeId: failure.nodeId,
+                  providerThreadId: failure.providerThreadId ?? null,
+                  providerTurnId: failure.providerTurnId ?? null,
+                  nativeItemRef: null,
+                  parentItemId: null,
+                  ordinal:
+                    existing?.ordinal ??
+                    Math.max(...records.turnItems.map((item) => item.ordinal)) + 1,
+                  type: "system_notice" as const,
+                  status: "completed" as const,
+                  title: input.title,
+                  message: input.message,
+                  startedAt: existing?.startedAt ?? now,
+                  completedAt: now,
+                  updatedAt: now,
+                },
+              },
+            ]);
+          }),
+        )
+        .pipe(
+          Effect.catchCause((cause) =>
+            Effect.logWarning("orchestration-v2.limit-failover.note-failed", {
+              threadId: input.threadId,
+              cause,
+            }),
+          ),
+        );
     }),
     searchThreadStream: (input) =>
       projectionStore

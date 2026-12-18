@@ -701,6 +701,20 @@ export const setThreadAutoSettle = Effect.fn("EnvironmentCommands.setThreadAutoS
   });
 });
 
+export interface SetThreadListPlacementInput extends ThreadCommandInput {
+  readonly placement: "agent" | "normal";
+}
+export const setThreadListPlacement = Effect.fn("EnvironmentCommands.setThreadListPlacement")(
+  function* (input: SetThreadListPlacementInput) {
+    return yield* dispatch({
+      type: "thread.list-placement.set",
+      commandId: yield* allocateCommandId(input),
+      threadId: input.threadId,
+      placement: input.placement,
+    });
+  },
+);
+
 export const reorderPinnedThread = Effect.fn("EnvironmentCommands.reorderPinnedThread")(function* (
   input: ReorderPinnedThreadInput,
 ) {

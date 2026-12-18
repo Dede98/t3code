@@ -1044,6 +1044,8 @@ export class ProviderAdapter extends Context.Service<
       readonly nativeThreadId: string;
       readonly cwd: string;
       readonly expectedAssistantUuid?: string;
+      /** Sync although idle background work is still running; the caller is about to end it. */
+      readonly allowBackgroundWork?: boolean;
     }) => Effect.Effect<
       ProviderThreadContinuationSyncResult["state"],
       ProviderThreadContinuationSyncError

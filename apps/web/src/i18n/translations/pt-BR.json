@@ -8694,6 +8694,8 @@
   "c5fc2d75a8e09dbd": "Caminho",
   "e33e526a47f7ef55": "Branch",
   "ab5f392a477e78d2": "Descartar rascunho",
+  "db3bd8faae25403f": "Tirar de Threads de agentes",
+  "1ad881f59eb5bdfc": "Mover para Threads de agentes",
   "4764ea56fa675e1b": "Localizar na thread",
   "b0ee53f27b5d15c8": ["Nova thread em ", ["branch"]],
   "b57c98da94af259e": "Desafixar thread",

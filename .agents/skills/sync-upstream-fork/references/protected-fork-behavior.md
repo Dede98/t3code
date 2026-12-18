@@ -20,7 +20,13 @@ against the live tree and history because they can move over time.
   follow a manual Resume on another account too. Upstream instead holds such a run until the
   limit resets (#22425); that hold still applies to runs queued on the limited account after the
   move. The failover resumes natively (upstream #36526) and says which account it moved to in
-  the resume notification's `detail`.
+  the resume notification's `detail`. A move is tried for an hour after the stop
+  (`MOVE_WINDOW_MS`), once a minute while it cannot go through (`retry` outcomes; the worker
+  does not arm such a thread, because an armed thread is never moved). It also moves a thread
+  whose old session still has idle background work: `message.dispatch` carries the server-only
+  `endBackgroundWork` (stripped by `withCreationProvenance`), which passes the provider-switch
+  guard in `Orchestrator.ts`, and Claude's `syncContinuation` takes `allowBackgroundWork`. Why a
+  thread was not moved is written as a `system_notice` item (`Orchestrator.noteLimitFailover`).
 - Sessions without a DPoP key stay signed in while they are used (`slides` and `renewIfDue` in
   `SessionStore.ts`): bearer pairings from clients that cannot renew, browser cookies, CLI-issued
   sessions of 30 days or more, and outside MCP clients. Peer links and DPoP pairing links use
@@ -36,7 +42,12 @@ against the live tree and history because they can move over time.
   `isListedThreadLineage`, `parentThreadId` and `delegatedFrom`, which change push, auto-settle
   and MCP output. Clients read it through `isAgentStartedThread` (client-runtime `threadShell.ts`):
   web shelves such threads in the sidebar's `agent` section, mobile in `list-agent-shelf`. Pinned
-  ones are exempt. The same change made the web Pinned section collapsible and its cards compact
+  ones are exempt. The optional thread field `listPlacement` (`"agent" | "normal"`, command
+  `thread.list-placement.set`, capability `threadListPlacement`) overrides that default: users
+  set it from the thread menus, agents with `shelve` on `t3_thread_launch` / `create_threads`
+  and the `shelve` / `unshelve` actions of `t3_thread_organize`. A launch forwarded from a
+  linked environment has no local starter thread, so the target stamps `"agent"` itself
+  (`toolkits/project/handlers.ts`). Forks drop the field. The same change made the web Pinned section collapsible and its cards compact
   (`compact` on `SidebarThreadRow`).
 - The recent-thread switcher is upstream's (`components/recentThreads`, #36480) with three fork
   extensions: unsent drafts are listed (`RecentDraftRow.tsx`) and followed once they become a

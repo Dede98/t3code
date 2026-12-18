@@ -373,6 +373,9 @@ export function useThreadActions() {
   const setThreadAutoSettleMutation = useOrchestrationCommand(threadEnvironment.setAutoSettle, {
     reportFailure: false,
   });
+  const setThreadListPlacementMutation = useOrchestrationCommand(
+    threadEnvironment.setListPlacement,
+  );
   const reorderPinnedThreadMutation = useOrchestrationCommand(threadEnvironment.reorderPin, {
     reportFailure: false,
   });
@@ -1261,6 +1264,11 @@ export function useThreadActions() {
     reorderActiveThread,
     markThreadUnread,
     setThreadAutoSettle,
+    setThreadListPlacement: (target: ScopedThreadRef, placement: "agent" | "normal") =>
+      setThreadListPlacementMutation({
+        environmentId: target.environmentId,
+        input: { threadId: target.threadId, placement },
+      }),
     turnThreadIntoProject: (target: ScopedThreadRef) =>
       createProjectFromThread({
         environmentId: target.environmentId,

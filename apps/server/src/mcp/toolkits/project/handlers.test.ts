@@ -11,6 +11,7 @@ import {
   RunId,
   ThreadId,
   type ModelSelection,
+  type OrchestrationV2LinkedSender,
   type OrchestrationV2ThreadShell,
   type RuntimeMode,
   type ServerProvider,
@@ -43,6 +44,8 @@ const environmentId = EnvironmentId.make("environment");
 const clientLaunchHarness = (input: {
   readonly runtimeModeCeiling: RuntimeMode;
   readonly linked?: boolean;
+  /** The thread a linked environment's agent calls from. */
+  readonly senderThread?: OrchestrationV2LinkedSender;
   readonly defaultRuntimeMode?: RuntimeMode;
   readonly defaultThreadEnvMode?: "local" | "worktree";
   readonly fallbackModel?: ModelSelection;
@@ -263,6 +266,7 @@ const clientLaunchHarness = (input: {
               label: "Claude Code",
               access: input.runtimeModeCeiling,
               ...(input.linked ? { linked: true } : {}),
+              ...(input.senderThread === undefined ? {} : { senderThread: input.senderThread }),
               hostedAppUrl: input.hostedAppUrl,
             }
           : undefined,
@@ -342,6 +346,7 @@ it.effect(
       expect(belowCeiling.launched[0]?.runtimeMode).toBe("approval-required");
       expect(belowCeiling.launched[0]?.initialMessage?.senderThreadId).toBeUndefined();
       expect(belowCeiling.launched[0]?.launchedByThreadId).toBeUndefined();
+      expect(belowCeiling.launched[0]?.listPlacement).toBeUndefined();
       expect(belowCeiling.launched[0]?.generateTitle).toBeUndefined();
       expect(belowCeiling.launched[0]?.titleRenamed).toBe(true);
 
@@ -459,6 +464,39 @@ it.effect("a thread's agent launch names that thread as its starter", () =>
       expect(launched[0]?.initialMessage?.senderThreadId).toBe(callerThreadId);
     }),
   ),
+);
+
+it.effect.each([
+  { says: "nothing", shelve: undefined, listPlacement: "agent" },
+  { says: "to list it normally", shelve: false, listPlacement: "normal" },
+] as const)(
+  "a linked environment's agent launch that says $says is listed as $listPlacement",
+  ({ shelve, listPlacement }) =>
+    Effect.scoped(
+      Effect.gen(function* () {
+        const launched: Array<ThreadLaunch.ThreadLaunchInput> = [];
+        const { projectId, call } = yield* clientLaunchHarness({
+          runtimeModeCeiling: "full-access",
+          launched,
+          linked: true,
+          // The agent's thread lives on the other machine, so no thread here can be its starter.
+          senderThread: {
+            environmentId: EnvironmentId.make("environment:mac-mini"),
+            threadId: ThreadId.make("thread:orchestrator"),
+            title: "Orchestrator",
+          },
+        });
+        yield* call("t3_thread_launch", {
+          title: "Fix",
+          message: "Fix the bug",
+          projectId,
+          ...(shelve === undefined ? {} : { shelve }),
+        });
+
+        expect(launched[0]?.launchedByThreadId).toBeUndefined();
+        expect(launched[0]?.listPlacement).toBe(listPlacement);
+      }),
+    ),
 );
 
 it.effect("a launch steps an inherited mode down to the provider's, and refuses one it lacks", () =>

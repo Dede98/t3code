@@ -79,8 +79,10 @@ import {
 } from "@t3tools/contracts";
 import {
   agentStarterTitle,
+  canPlaceThreadInList,
   isAgentStartedThread,
   resolveListedAncestorThreadRef,
+  threadListPlacement,
 } from "@t3tools/client-runtime/state/threads";
 
 import { ArrowUpLeftIcon, ChevronDownIcon, PlusIcon } from "lucide-react";
@@ -1096,6 +1098,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
     reorderPinnedThread,
     reorderActiveThread,
     markThreadUnread,
+    setThreadListPlacement,
     archiveThread,
     deleteThread,
   } = useThreadActions();
@@ -3448,6 +3451,10 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
                 ...(readEnvironmentThreadGroupsEnabled(thread.environmentId)
                   ? { grouped: !!thread.group }
                   : {}),
+                ...(serverConfigs.get(thread.environmentId)?.environment.capabilities
+                  .threadListPlacement === true && canPlaceThreadInList(thread)
+                  ? { listPlacement: threadListPlacement(thread) }
+                  : {}),
                 branch: thread.branch ?? null,
                 isPinned,
                 isSettled,
@@ -3581,6 +3588,10 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
           }
           case "mark-unread":
             markThreadUnread(threadRef);
+            return;
+          case "shelve":
+          case "unshelve":
+            void setThreadListPlacement(threadRef, clicked.value === "shelve" ? "agent" : "normal");
             return;
           case "copy-path":
             if (!threadWorkspacePath) {
@@ -4181,7 +4192,12 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
                             (section === "active" ? undefined : `shelf:${section}`)
                           }
                           compact={section === "pinned" && outline === undefined}
-                          originLabel={section === "agent" ? agentStartedLabel(starterTitle) : null}
+                          originLabel={
+                            // A thread placed on the shelf by hand names no starter.
+                            section === "agent" && thread.lineage.launchedByThreadId !== undefined
+                              ? agentStartedLabel(starterTitle)
+                              : null
+                          }
                           originTitle={starterTitle}
                           variantAction={
                             section === "snoozed"

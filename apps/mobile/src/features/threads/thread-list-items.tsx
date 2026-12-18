@@ -122,6 +122,7 @@ import { ThreadSwipeable } from "../home/thread-swipe-actions";
 import { buildThreadTitleRegenerationMenuItems } from "./thread-title-regeneration-menu";
 import { useCanMoveThreadWorkspace } from "./useThreadWorkspace";
 import { canTurnThreadIntoProject, turnThreadIntoProject } from "./turnThreadIntoProject";
+import { moveThreadShelf, threadShelfMove } from "./threadShelfActions";
 import {
   addThreadToNewGroup,
   joinThreadGroup,
@@ -1382,6 +1383,7 @@ export const ThreadListRow = memo(function ThreadListRow(props: {
   readonly snoozePresets: ReadonlyArray<SnoozePresetSetting> | undefined;
   readonly pinningSupported: boolean;
   readonly autoSettleOptOutSupported: boolean;
+  readonly listPlacementSupported?: boolean;
   readonly titleRegenerationSupported: boolean;
   readonly canOperateThread: boolean;
   readonly triageOnly: boolean;
@@ -1738,6 +1740,7 @@ export const ThreadListRow = memo(function ThreadListRow(props: {
     [gt, props.autoSettleOptOutSupported, thread.autoSettleDisabledAt],
   );
   const canTurnIntoProject = canTurnThreadIntoProject(thread);
+  const shelfMove = props.listPlacementSupported === true ? threadShelfMove(thread) : null;
   const groupMenuItems = useMemo<MenuAction[]>(() => {
     if (props.canGroupThreads !== true) return [];
     const joinable = (props.threadGroups ?? []).filter((group) => group.id !== thread.group?.id);
@@ -1817,6 +1820,17 @@ export const ThreadListRow = memo(function ThreadListRow(props: {
     const groupsUnderMore = Platform.OS === "ios";
     const organizeBase: MenuAction[] = [
       ...(groupsUnderMore ? [] : groupMenuItems),
+      ...(shelfMove === null
+        ? []
+        : [
+            shelfMove === "agent"
+              ? { id: "shelve", title: gt`Move to Agent threads`, image: "tray.and.arrow.down" }
+              : {
+                  id: "unshelve",
+                  title: gt`Move out of Agent threads`,
+                  image: "tray.and.arrow.up",
+                },
+          ]),
       ...(canMoveWorkspace
         ? [
             {
@@ -1944,6 +1958,7 @@ export const ThreadListRow = memo(function ThreadListRow(props: {
     canContinueElsewhere,
     canMoveWorkspace,
     canTurnIntoProject,
+    shelfMove,
     groupMenuItems,
     onStartMultiSelect,
     thread.runtime,
@@ -1986,6 +2001,8 @@ export const ThreadListRow = memo(function ThreadListRow(props: {
       if (nativeEvent.event === "rename") handleRename();
       if (nativeEvent.event === "regenerate-title") handleRegenerateTitle();
       if (nativeEvent.event === "turn-into-project") void turnThreadIntoProject(thread);
+      if (nativeEvent.event === "shelve") void moveThreadShelf(thread, "agent");
+      if (nativeEvent.event === "unshelve") void moveThreadShelf(thread, "normal");
       if (nativeEvent.event === "mark-unread") {
         void markThreadUnread({
           environmentId: thread.environmentId,
@@ -2183,7 +2200,8 @@ export const ThreadListRow = memo(function ThreadListRow(props: {
         : gt`Opens the thread. Swipe left for ${{ actions: [primaryAction.label, secondaryAction?.label].filter(Boolean).join(", ") }}.`;
 
   const agentStarterLabel =
-    props.agentStarterTitle === undefined
+    // A thread placed on the shelf by hand names no starter.
+    props.agentStarterTitle === undefined || thread.lineage.launchedByThreadId === undefined
       ? undefined
       : props.agentStarterTitle === null
         ? gt`Started by an agent`

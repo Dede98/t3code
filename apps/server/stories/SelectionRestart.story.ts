@@ -210,6 +210,65 @@ describe("Spec: Selection Restart & Account Switches", () => {
   );
 });
 
+describe("Fork: usage-limit moves over idle background work", () => {
+  const primaryId = ProviderInstanceId.make("codex_primary");
+  const shadowId = ProviderInstanceId.make("codex_shadow");
+
+  it.effect.each([
+    { mover: "the user", ends: false },
+    { mover: "a usage-limit move", ends: true },
+  ] as const)(
+    "an account switch by $mover over a running background command ends it: $ends",
+    ({ ends }) => {
+      const account = {
+        driver: "codex",
+        capabilities: {
+          sessions: {
+            supportsMultipleProviderThreadsPerSession: false,
+            supportsModelSwitchInSession: false,
+          },
+        },
+        scriptResumeThread: true,
+        pendingBackgroundWork: true,
+        continuationKey: "codex:home:/shared",
+      } as const;
+      const story = Story.make({
+        name: `account-switch-background-${ends}`,
+        defaultModel: { instanceId: primaryId, model: "gpt-5.4" },
+        providers: { codex_primary: account, codex_shadow: account },
+      });
+      const { codex_primary: primary, codex_shadow: shadow } = story.providers;
+      const t1 = Thread.ref(`switch-background-${ends}`);
+
+      return story(
+        Story.when(Thread.create(t1)),
+        Story.when(Thread.send(t1, "first")),
+        Story.turnStarts(t1, "first", { provider: primary }),
+        Story.emit(Provider.turnCompleted(t1)),
+
+        Story.when(
+          Thread.send(t1, "second", {
+            modelSelection: { instanceId: shadowId, model: "gpt-5.4" },
+            ...(ends ? { endBackgroundWork: true } : {}),
+          }),
+        ),
+        ...(ends
+          ? [
+              Story.call(shadow.resumeThread, { threadId: t1 }),
+              Story.succeed(shadow.resumeThread),
+              Story.turnStarts(t1, "second", { provider: shadow }),
+              Story.emit(Provider.turnCompleted(t1)),
+              Story.runs(t1, ["completed", "completed"]),
+            ]
+          : [
+              Story.rejected("OrchestratorDispatchError", /switching would end them/),
+              Story.runs(t1, ["completed"]),
+            ]),
+      );
+    },
+  );
+});
+
 describe("Regressions: Selection Restart & Workspace Handoff", () => {
   const codexModel = {
     instanceId: ProviderInstanceId.make("codex"),

@@ -3871,6 +3871,7 @@ const make = Effect.gen(function* () {
                     : { linkOrigin: parent.thread.linkOrigin }),
                   ...(initialMessage === undefined ? {} : { initialMessage }),
                   launchedByThreadId: scope.thread.threadId,
+                  ...(input.shelve === false ? { listPlacement: "normal" as const } : {}),
                 })
                 .pipe(
                   Effect.mapError((error) =>

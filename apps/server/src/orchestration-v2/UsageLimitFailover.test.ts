@@ -90,9 +90,29 @@ it.each([
     expected: "look",
   },
   {
-    name: "stops older than 15 minutes keep the user's own recovery",
+    name: "a stop held up for a while, as by background work, still looks",
     resetIn: 2 * 60 * MINUTE,
-    stoppedAgo: 16 * MINUTE,
+    stoppedAgo: 24 * MINUTE,
+    expected: "look",
+  },
+  {
+    name: "stops older than an hour keep the user's own recovery",
+    resetIn: 2 * 60 * MINUTE,
+    stoppedAgo: 61 * MINUTE,
+    expected: "stay",
+  },
+  {
+    name: "a restart gives a stop of the last hours its hour again",
+    resetIn: 2 * 60 * MINUTE,
+    stoppedAgo: 3 * 60 * MINUTE,
+    startedAgo: 5 * MINUTE,
+    expected: "look",
+  },
+  {
+    name: "a restart does not move a weekly-limited thread left alone for days",
+    resetIn: 2 * 24 * 60 * MINUTE,
+    stoppedAgo: 3 * 24 * 60 * MINUTE,
+    startedAgo: 5 * MINUTE,
     expected: "stay",
   },
   {
@@ -101,11 +121,12 @@ it.each([
     stoppedAgo: 3 * 24 * 60 * MINUTE,
     expected: "stay",
   },
-])("$name", ({ resetIn, stoppedAgo, thread, runs, expected }) => {
+])("$name", ({ resetIn, stoppedAgo, startedAgo, thread, runs, expected }) => {
   assert.equal(
     UsageLimitFailover.limitFailoverGate({
       nowMs: NOW,
       stoppedAtMs: NOW - (stoppedAgo ?? MINUTE),
+      serverStartedAtMs: NOW - (startedAgo ?? 30 * 24 * 60 * MINUTE),
       resetAt: iso(resetIn),
       thread: thread ?? { lineage },
       runs: runs ?? [],
@@ -339,6 +360,8 @@ const threadProjection = (stoppedMeanwhile: boolean) =>
         ...run("message-1", 5 * MINUTE),
       },
     ],
+    providerThreads: [],
+    turnItems: [],
   }) as unknown as OrchestrationV2ThreadProjection;
 
 it.each([
@@ -395,6 +418,10 @@ function failoverLayer(options: {
   readonly failoverEnabled?: boolean;
   readonly targetDisabledForProject?: boolean;
   readonly syncFails?: boolean;
+  readonly dispatchRefused?: boolean;
+  readonly peerSpent?: boolean;
+  /** The other account has not come back yet, as right after a restart. */
+  readonly peerSignedOut?: boolean;
   readonly stoppedDuringSync?: boolean;
   readonly transition?: "restart_and_resume" | "create_with_handoff";
   readonly limitsAgeMs?: number;
@@ -408,12 +435,20 @@ function failoverLayer(options: {
   const limitsCheckedAt = iso(-(options.limitsAgeMs ?? MINUTE));
   const providers = [
     ["claude-a", [window("five_hour", "session", 100, RESET_AT)]] as const,
-    ["claude-b", roomy] as const,
+    [
+      "claude-b",
+      options.peerSpent === true ? [window("five_hour", "session", 95)] : roomy,
+    ] as const,
     ...(options.busyPeer === true
       ? [["claude-c", [window("five_hour", "session", 40)]] as const]
       : []),
   ].map(([id, windows]) =>
-    account(id, windows, { usageLimits: { checkedAt: limitsCheckedAt, windows } }),
+    account(id, windows, {
+      usageLimits: { checkedAt: limitsCheckedAt, windows },
+      ...(id === "claude-b" && options.peerSignedOut === true
+        ? { auth: { status: "unauthenticated" as const } }
+        : {}),
+    }),
   );
   const busyThreads = Array.from({ length: 3 }, () => ({
     providerInstanceId: ProviderInstanceId.make("claude-b"),
@@ -462,10 +497,11 @@ function failoverLayer(options: {
         }),
         Layer.mock(ThreadManagement.ThreadManagementService)({
           dispatch: (command) =>
-            Effect.sync(() => {
+            Effect.suspend(() => {
               steps.push("dispatch");
+              if (options.dispatchRefused === true) return Effect.die("still running work");
               dispatched.push(command);
-              return {} as unknown as Orchestrator.OrchestratorV2DispatchResult;
+              return Effect.succeed({} as unknown as Orchestrator.OrchestratorV2DispatchResult);
             }),
           getShellSnapshot: () =>
             options.overviewFails === true
@@ -506,10 +542,28 @@ it.effect.each([
     expectedSteps: ["sync", "dispatch"],
   },
   {
-    name: "stays when the history cannot be synced",
+    name: "tries again later when the history cannot be synced",
     syncFails: true,
-    expected: "stay",
+    expected: "retry",
     expectedSteps: ["sync"],
+  },
+  {
+    name: "tries again later when the move is refused",
+    dispatchRefused: true,
+    expected: "retry",
+    expectedSteps: ["sync", "dispatch"],
+  },
+  {
+    name: "tries again later when no account has allowance left",
+    peerSpent: true,
+    expected: "retry",
+    expectedSteps: [],
+  },
+  {
+    name: "tries again later while the other account is not ready",
+    peerSignedOut: true,
+    expected: "retry",
+    expectedSteps: [],
   },
   {
     name: "lets a Stop during the sync win",
@@ -546,14 +600,20 @@ it.effect.each([
       return yield* failover.attempt(candidate);
     }).pipe(Effect.provide(layer));
 
-    assert.equal(outcome, expected);
+    assert.equal(outcome.type, expected);
+    if (expected === "retry") assert.isString(outcome.reason);
     assert.deepEqual(steps, expectedSteps);
     if (expected === "switched") {
       const command = dispatched[0];
       assert.equal(command?.type, "message.dispatch");
       if (command?.type !== "message.dispatch") return;
-      assert.equal(command.commandId, `limit-failover:${threadId}:${runId}`);
+      // A refused move leaves a rejected receipt, so the id changes with each minute's try.
+      assert.equal(
+        command.commandId,
+        `limit-failover:${threadId}:${runId}:${Math.floor(NOW / UsageLimitFailover.RETRY_AFTER_MS)}`,
+      );
       assert.equal(command.manualContinuationOfRunId, runId);
+      assert.equal(command.endBackgroundWork, true);
       assert.deepEqual(command.modelSelection, selection(expectedTarget ?? "claude-b"));
     } else {
       assert.deepEqual(dispatched, []);
