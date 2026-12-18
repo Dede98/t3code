@@ -9,6 +9,8 @@
   "apps/server/src/provider/ProviderUsage.test.ts",
   "apps/server/src/resourceTelemetry/EnvironmentCapacity.test.ts",
   "apps/server/src/scheduledTasks/ScheduledTaskService.concurrent.test.ts",
+  "apps/server/src/serverRuntimeStartup.test.ts",
+  "apps/server/src/ws.test.ts",
   "apps/web/src/components/ThreadNotificationCoordinator.browser.test.ts",
   "apps/web/src/components/chat/ProviderUsageMeter.browser.test.tsx",
   "apps/web/src/components/chat/useWorktreeSetup.browser.test.tsx",

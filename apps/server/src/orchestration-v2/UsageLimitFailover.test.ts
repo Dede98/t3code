@@ -309,6 +309,7 @@ const runId = RunId.make("run-1");
 const RESET_AT = iso(4 * 60 * MINUTE);
 const candidate: ProjectionStore.ProjectionLimitRecoveryCandidate = {
   id: threadId,
+  providerInstanceId: ProviderInstanceId.make("claude-a"),
   status: "failed",
   lastErrorClass: "usage_limit",
   latestRunId: runId,

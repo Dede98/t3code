@@ -1,6 +1,6 @@
 import { withHtmlTheme } from "@t3tools/shared/htmlRender";
 import { useHtmlRenderTheme } from "../../lib/useHtmlRenderTheme";
-import { ActiveNewTaskContext } from "../../state/active-new-task";
+import { ActiveNewTaskContext, ActiveNewTaskEnvironmentContext } from "../../state/active-new-task";
 import { orderPinnedEnvironmentsFirst } from "@t3tools/client-runtime/state/presentation";
 import { errorDisplayMessage } from "@t3tools/client-runtime/errors";
 import { mSource, msg, useMessages } from "gt-react-native";
@@ -1062,7 +1062,11 @@ export function NewTaskFlowProvider(
 
   return (
     <ActiveNewTaskContext value={activeNewTask}>
-      <NewTaskFlowContext.Provider value={value}>{props.children}</NewTaskFlowContext.Provider>
+      <ActiveNewTaskEnvironmentContext
+        value={activeNewTask === null ? null : (selectedProject?.environmentId ?? null)}
+      >
+        <NewTaskFlowContext.Provider value={value}>{props.children}</NewTaskFlowContext.Provider>
+      </ActiveNewTaskEnvironmentContext>
     </ActiveNewTaskContext>
   );
 }

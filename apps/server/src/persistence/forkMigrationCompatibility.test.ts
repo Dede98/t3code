@@ -112,6 +112,20 @@ const forkLedgerAfterFoundation: ReadonlyArray<readonly [number, string]> = [
   [146, "SubagentResultTransferIndex"],
   [147, "EffectOutboxPruneIndex"],
   [148, "WorkflowStepThreadIndex"],
+  [149, "HomeWidgets"],
+  [150, "HomeWidgetInlineWorkOutput"],
+  [151, "ActiveThreadGroupIndex"],
+  [152, "WebhookTaskDueIndex"],
+  [153, "GuestShareLookupIndex"],
+  [154, "RunUpdatedEventIndex"],
+  [155, "WorkflowRunsByWorkflowIndex"],
+  [156, "WorkflowExpiryIndexes"],
+  [157, "WorkflowRunningStepIndex"],
+  [158, "FreshContextRunIndex"],
+  [159, "WorkflowRunsParentWaitIndex"],
+  [160, "LiveRunForkIndex"],
+  [161, "ProjectSettledThreadsIndex"],
+  [162, "TimelineHistoryReadIndexes"],
 ];
 const encodeJson = Schema.encodeEffect(Schema.fromJsonString(Schema.Unknown));
 

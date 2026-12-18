@@ -9,6 +9,7 @@ import * as Effect from "effect/Effect";
 import * as Migrator from "effect/sql/Migrator";
 import * as SqlClient from "effect/sql/SqlClient";
 import { forkIntegrationMigrationEntries, migrationManifest, runMigrations } from "./Migrations.ts";
+import { migrationLoaderThrough } from "./Migrations.testkit.ts";
 import OrchestrationV2 from "./Migrations/055_OrchestrationV2.ts";
 import ClaudeSessionStore from "./Migrations/033_ClaudeSessionStore.ts";
 import RemoveIndexes from "./Migrations/056_RemoveRedundantProjectionIndexes.ts";
@@ -35,13 +36,7 @@ it.effect.each(
         yield* sql`PRAGMA journal_mode=WAL`;
         if (history === "fork-integration") {
           yield* Migrator.make({})({
-            loader: Migrator.fromRecord(
-              Object.fromEntries(
-                forkIntegrationMigrationEntries
-                  .filter(([id]) => id <= 55)
-                  .map(([id, name, migration]) => [`${id}_${name}`, migration]),
-              ),
-            ),
+            loader: migrationLoaderThrough(forkIntegrationMigrationEntries, 55),
           });
         } else {
           yield* runMigrations({ toMigrationInclusive: history === "preview53" ? 52 : 53 });

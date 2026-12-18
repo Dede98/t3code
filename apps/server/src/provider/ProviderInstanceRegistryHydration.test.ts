@@ -207,7 +207,7 @@ it.each([false, true])(
   },
 );
 
-it("keeps an instance's sessions when only its label or usage access changes", () => {
+it("keeps an instance's sessions when only its label, usage access or model list changes", () => {
   const derive = (entry: object) =>
     deriveProviderInstanceConfigMap(
       decodeServerSettings({
@@ -219,6 +219,12 @@ it("keeps an instance's sessions when only its label or usage access changes", (
     ...providerInstanceIdsRequiringSettle(
       before,
       derive({ displayName: "Work", usageAccess: "allowed" }),
+    ),
+  ]).toEqual([]);
+  expect([
+    ...providerInstanceIdsRequiringSettle(
+      before,
+      derive({ config: { customModels: ["o9-mini"] } }),
     ),
   ]).toEqual([]);
   expect([

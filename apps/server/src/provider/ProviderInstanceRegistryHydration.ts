@@ -204,10 +204,14 @@ export function providerInstanceIdsRequiringSettle(
   for (const [rawInstanceId, currentEntry] of Object.entries(current)) {
     const instanceId = ProviderInstanceId.make(rawInstanceId);
     const nextEntry = next[instanceId];
-    // As in the registry: a label or usage access change keeps the instance and its sessions.
+    // As in the registry: a label or usage access change keeps the instance and its sessions,
+    // and after a model-list edit open sessions finish on the instance they started on.
     if (
       nextEntry === undefined ||
-      !ProviderInstanceRegistry.runtimeEqual(currentEntry, nextEntry)
+      !(
+        ProviderInstanceRegistry.runtimeEqual(currentEntry, nextEntry) ||
+        ProviderInstanceRegistry.catalogOnly(currentEntry, nextEntry)
+      )
     ) {
       instanceIds.add(instanceId);
     }
